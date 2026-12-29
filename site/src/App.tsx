@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Creator } from './pages/Creator';
 import { Home } from './pages/Home';
 import { Play } from './pages/Play';
-import { Publish } from './pages/Publish';
+import { Edit, Publish } from './pages/Publish';
 import { Wallet as WalletIcon } from 'lucide-react';
 import { Wallet } from './pages/Wallet';
 import { contractUrl, deployment, readHoldings } from './chain';
@@ -73,13 +73,14 @@ export function App() {
   const { path, query } = useRoute();
   const { choosingWallet } = usePlayer();
   const play = path.match(/^\/play\/(\d+)$/);
+  const edit = path.match(/^\/edit\/(\d+)$/);
   if (play) return <Play key={play[1]} id={Number(play[1])} />;
   return (
     <>
       <Header path={path} />
       {choosingWallet && <WalletDialog />}
       <main className="mx-auto min-h-[70vh] w-[min(92vw,70rem)]">
-        {path === '/creator' ? <Creator /> : path === '/wallet' ? <Wallet /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : <Home />}
+        {path === '/creator' ? <Creator /> : path === '/wallet' ? <Wallet /> : edit ? <Edit key={edit[1]} id={Number(edit[1])} /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : <Home />}
       </main>
       <Footer />
     </>
