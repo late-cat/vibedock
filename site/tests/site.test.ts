@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { explain } from '../src/chain';
+import { explain, isAddress, type Game, type Payout } from '../src/chain';
 import { clipUrl, coverUrl, dollars, duration, safeUrl } from '../src/format';
+import { claimOf, readKit } from '../src/kit';
+import { gameStats, payoutsCsv } from '../src/stats';
 import { splitPass } from '../src/split';
 import { Keypair } from '@stellar/stellar-sdk';
 import { provesAddress, walletError, WalletError } from '../src/wallets';
@@ -50,4 +52,32 @@ test('a sign-in counts only when the named account signed that exact message', (
   assert.equal(provesAddress('hello!', signature, key.publicKey()), false);
   assert.equal(provesAddress('hello', signature, Keypair.random().publicKey()), false);
   assert.equal(provesAddress('hello', 'not base64 %', key.publicKey()), false);
+});
+
+test('only a real address can be given a share', () => {
+  const good = Keypair.random().publicKey();
+  assert.equal(isAddress(good), true);
+  assert.equal(isAddress(good.slice(0, -1) + (good.endsWith('A') ? 'B' : 'A')), false);
+  assert.equal(isAddress(Keypair.random().secret()), false);
+});
+
+test('a game that names its owner cannot be claimed by another listing', () => {
+  const say = (owner?: unknown) => readKit({ source: 'playsplit-kit', version: 2, playing: true, owner });
+  assert.equal(claimOf('GMAKER', say('GMAKER')), 'verified');
+  assert.equal(claimOf('GTHIEF', say('GMAKER')), 'taken');
+  assert.equal(claimOf('GMAKER', say()), 'unclaimed');
+  assert.equal(claimOf('GMAKER', say({ not: 'text' })), 'unclaimed');
+  assert.equal(claimOf('GMAKER', null), 'unclaimed');
+  assert.equal(readKit({ source: 'something else', playing: true }), null);
+  assert.equal(readKit('playsplit-kit'), null);
+});
+
+test('a maker sees real totals and gets a spreadsheet that runs no formulas', () => {
+  const game = { id: 1, title: '=SUM(1,2)', owner: 'A', splits: [{ to: 'A', bps: 7_000 }, { to: 'B', bps: 3_000 }] } as Game;
+  const row = (player: string): Payout => ({ game: 1, player, seconds: 60, amount: 47_500_000n, tx: 'abc', at: '2026-12-29T00:00:00Z' });
+  const rows = [row('P'), row('P'), row('Q'), { ...row('Q'), game: 2 }];
+  assert.deepEqual(gameStats(rows, 1), { passes: 3, players: 2, seconds: 180, earned: 142_500_000n });
+  const lines = payoutsCsv(rows, [game], 'B').trim().split('\r\n');
+  assert.equal(lines.length, 4);
+  assert.equal(lines[1], `2026-12-29T00:00:00Z,"'=SUM(1,2)",60,4.7500000,30,1.4250000,P,abc`);
 });
