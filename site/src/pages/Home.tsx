@@ -1,0 +1,116 @@
+import { useEffect, useState } from 'react';
+import { readPayouts, txUrl, type Payout } from '../chain';
+import { ago, dollars, duration, short, tone } from '../format';
+import { AgentPrompt } from '../parts/AgentPrompt';
+import { GameCard } from '../parts/GameCard';
+import { SplitBar } from '../parts/SplitBar';
+import { Stage } from '../parts/Stage';
+import { Card, LinkButton, Note, Out } from '../parts/ui';
+import { usePlayer } from '../player';
+import { splitPass } from '../split';
+
+const STEPS = [
+  ['Get a pass', 'It holds $5. Here it is free, in test dollars, and there is no wallet to install.'],
+  ['Play anything', 'The clock runs only while you are really playing. Menus, pauses and idle tabs do not count.'],
+  ['Settle up', 'Your $5 is split between the games you played, by time. Each maker can take their share out right away.'],
+];
+
+const QUESTIONS = [
+  ['Can bots farm it?', 'They can only spend their own money. A pass never pays out more than was paid in, so sending it to your own game costs you the 5% fee.'],
+  ['Who measures the playtime?', 'This site does, with the player’s browser signing each session. The contract refuses more time than has really passed. It cannot prove that a person was at the keyboard, and lying about it only moves the liar’s own money.'],
+  ['What if a player never settles?', 'After 30 days anyone can settle the pass, so saved playtime still gets paid. A pass with no saved playtime goes back to whoever paid for it.'],
+  ['What does it cost a maker?', 'Listing is free and needs no approval. Playsplit keeps 5% of each settled pass.'],
+];
+
+export function Home() {
+  const { games, gamesError, pass, plays } = usePlayer();
+  const shown = games?.filter(g => g.open && !g.hidden);
+  const first = shown?.[0]?.id ?? 1;
+  return (
+    <>
+      <section className="pb-24 pt-10 lg:pt-14">
+        <h1 className="mx-auto max-w-5xl text-center text-[clamp(2.7rem,7.4vw,5.6rem)]">Your pass pays <br className="max-sm:hidden" />the games <span className="split-mark">you play.</span></h1>
+        <p className="mx-auto mt-6 max-w-2xl text-center text-lg text-quiet text-balance">One $5 pass opens every game. When you are done, it is split between the ones you actually played.</p>
+        <div className="mb-10 mt-7 flex flex-wrap justify-center gap-4">
+          <LinkButton href={`#/play/${first}`} arrow>{pass ? 'Keep playing' : 'Play with a free pass'}</LinkButton>
+          <LinkButton href="#/publish" look="plain">Publish your game</LinkButton>
+        </div>
+        <Stage games={shown ?? null} />
+        {pass && plays.size > 0 && (
+          <Card className="mx-auto mt-10 max-w-2xl p-6"><p className="mb-3 font-heading font-bold">Your pass right now</p><SplitBar games={games} shares={splitPass(pass.paid, pass.feeBps, plays).shares} /></Card>
+        )}
+      </section>
+
+      <section aria-labelledby="games">
+        <h2 id="games" className="text-4xl">Games</h2>
+        {gamesError && <div className="mt-6"><Note>{gamesError}</Note></div>}
+        <div className="mt-8 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">{shown?.map(g => <GameCard key={g.id} game={g} />)}</div>
+        {!shown && !gamesError && <p className="mt-6 text-quiet">Reading the list from Stellar…</p>}
+      </section>
+
+      <section aria-labelledby="how" className="mt-24">
+        <h2 id="how" className="text-4xl">How the money moves</h2>
+        <ol className="mt-8 grid gap-7 md:grid-cols-3">
+          {STEPS.map(([title, text], i) => (
+            <li key={title}><Card pop={tone(i + 1)} className="h-full p-6">
+              <span className="grid size-11 place-items-center rounded-full border-2 border-ink font-heading text-lg font-extrabold" style={{ background: tone(i + 2) }}>{i + 1}</span>
+              <h3 className="mt-4 text-2xl">{title}</h3><p className="mt-2 text-quiet">{text}</p>
+            </Card></li>
+          ))}
+        </ol>
+      </section>
+
+      <section aria-labelledby="makers" className="mt-24 grid gap-10 rounded-[2rem] border-2 border-ink bg-ink p-7 text-white md:p-12 lg:grid-cols-2">
+        <div>
+          <h2 id="makers" className="text-4xl">Your AI built the game. Now it can get paid.</h2>
+          <p className="mt-5 text-lg text-slate-300">Give your coding agent one line. It adds the kit to your game and fills in the listing. You check it and press Publish; the agent never touches a key.</p>
+          <LinkButton href="#/publish" look="plain" className="mt-7">Or fill it in yourself</LinkButton>
+        </div>
+        <AgentPrompt />
+      </section>
+
+      <Payouts />
+
+      <section aria-labelledby="questions" className="mt-24">
+        <h2 id="questions" className="text-4xl">Fair questions</h2>
+        <div className="mt-8 grid items-start gap-5 md:grid-cols-2">
+          {QUESTIONS.map(([q, a]) => (
+            <details key={q} className="rounded-3xl border-2 border-ink bg-white p-5 open:pb-6"><summary className="font-heading text-lg font-bold">{q}</summary><p className="mt-3 text-quiet">{a}</p></details>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Payouts() {
+  const { games } = usePlayer();
+  const [rows, setRows] = useState<Payout[] | null>(null);
+  useEffect(() => {
+    // the contract's own events, read again every few seconds, so a pass settled anywhere shows up here
+    const read = () => { if (!document.hidden) readPayouts().then(setRows, () => {}); };
+    read();
+    const timer = setInterval(read, 8_000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!rows?.length) return null;
+  return (
+    <section aria-labelledby="payouts" className="mt-24">
+      <h2 id="payouts" className="text-4xl">Latest payouts</h2>
+      <p className="mt-3 text-quiet">Read live from the contract on Stellar testnet.</p>
+      <Card className="mt-8 overflow-hidden">
+        <ul className="divide-y-2 divide-line">
+          {rows.slice(0, 6).map((r, i) => (
+            <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4">
+              <span className="size-4 rounded-full border-2 border-ink" style={{ background: tone(r.game) }} />
+              <span className="font-semibold">{games?.find(g => g.id === r.game)?.title ?? `Game ${r.game}`}</span>
+              <span className="text-sm text-quiet">{duration(r.seconds)} by {short(r.player)}, {ago(r.at)}</span>
+              <span className="ml-auto font-heading text-lg font-bold tabular-nums">{dollars(r.amount)}</span>
+              <Out href={txUrl(r.tx)}>Proof</Out>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </section>
+  );
+}
