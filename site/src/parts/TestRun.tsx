@@ -9,7 +9,7 @@ import { Button } from './ui';
 type State = 'yes' | 'no' | 'waiting';
 
 /** Runs a game exactly as players will get it, and shows what Playsplit hears from it, before anything is signed. */
-export function TestRun({ url, owner }: { url: string | null; owner?: string }) {
+export function TestRun({ url, owner, paidOwners }: { url: string | null; owner?: string; paidOwners: string[] }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [seen, setSeen] = useState({ playing: false, stopped: false });
@@ -23,7 +23,7 @@ export function TestRun({ url, owner }: { url: string | null; owner?: string }) 
     setSeen(s => ({ playing: s.playing || report.playing, stopped: s.stopped || !report.playing }));
   }, [report]);
 
-  const claim = claimOf(owner, spoken ? { playing: false, owner: named } : null);
+  const claim = claimOf(owner, spoken ? { playing: false, owner: named } : null, paidOwners);
   const snippet = `<script src="/kit.js"></script>\n<script>\n  Playsplit.init({\n    owner: '${owner ?? 'YOUR_ADDRESS'}',\n    isPlaying: () => game.state === 'playing',\n  });\n</script>`;
   return (
     <section className="rounded-3xl border-2 border-ink bg-white p-5">
@@ -40,7 +40,7 @@ export function TestRun({ url, owner }: { url: string | null; owner?: string }) 
             <Line state={spoken ? 'yes' : 'waiting'}>{spoken ? 'The kit is talking to Playsplit' : 'Waiting for the kit. Without it, time counts while the game has focus'}</Line>
             <Line state={seen.playing ? 'yes' : 'waiting'}>{seen.playing ? 'It said when you were playing' : 'Start a round, and it should say you are playing'}</Line>
             <Line state={seen.stopped ? 'yes' : 'waiting'}>{seen.stopped ? 'It said when you were not playing' : 'Open a menu or pause, and it should say you stopped'}</Line>
-            <Line state={claim === 'verified' ? 'yes' : claim === 'taken' ? 'no' : 'waiting'}>{claim === 'verified' ? 'It names you as its owner' : claim === 'taken' ? `It names ${short(named!)} as its owner, not you. Its playtime would not count` : 'It names no owner yet, so somebody else could list it too'}</Line>
+            <Line state={claim === 'verified' || claim === 'remix' ? 'yes' : claim === 'taken' ? 'no' : 'waiting'}>{claim === 'verified' ? 'It names you as its owner' : claim === 'remix' ? 'It names the original’s owner, who your remix pays' : claim === 'taken' ? `It names ${short(named!)} as its owner, not you. Its playtime would not count, unless you publish it as a remix of that game` : 'It names no owner yet, so somebody else could list it too'}</Line>
           </ul>
         </>
       )}

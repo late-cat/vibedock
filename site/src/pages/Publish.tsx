@@ -3,6 +3,9 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { isAddress, txUrl, type Game } from '../chain';
 import { safeUrl, short } from '../format';
 import { CopyButton } from '../parts/CopyButton';
+import { readRepo } from '../github';
+import { ancestors, canRemix } from '../lineage';
+import { Lineage } from '../parts/Lineage';
 import { AgentPrompt } from '../parts/AgentPrompt';
 import { Cover } from '../parts/GameCard';
 import { TestRun } from '../parts/TestRun';
@@ -18,6 +21,9 @@ const readTeam = (q: string | null): Mate[] =>
 
 /** A listing as the form shows it: the owner's own share is whatever the team leaves. */
 const mates = (g: Game): Mate[] => g.splits.filter(s => s.to !== g.owner).map(s => ({ to: s.to, percent: String(s.bps / 100) }));
+
+/** The royalty a game asks for right now. The contract refuses the listing if that has changed by the time it is signed. */
+const terms = (g: Game | undefined) => (g?.royaltyBps ? { game: g.id, bps: g.royaltyBps } : null);
 
 export function Edit({ id }: { id: number }) {
   const { games, gamesError, owner } = usePlayer();
@@ -36,10 +42,13 @@ export function Edit({ id }: { id: number }) {
 export function Publish({ query, editing }: { query: URLSearchParams; editing?: Game }) {
   const { useOwner, owner: account, wallet, reloadGames, games } = usePlayer();
   const [form, setForm] = useState(() => {
-    const from = (k: 'title' | 'url' | 'about' | 'cover') => editing?.[k] ?? query.get(k) ?? '';
-    return { title: from('title'), url: from('url'), about: from('about'), cover: from('cover') };
+    const from = (k: 'title' | 'url' | 'about' | 'cover' | 'source') => editing?.[k] ?? query.get(k) ?? '';
+    return { title: from('title'), url: from('url'), about: from('about'), cover: from('cover'), source: from('source'), royalty: editing ? String(editing.royaltyBps / 100) : query.get('royalty') ?? '0' };
   });
   const [team, setTeam] = useState<Mate[]>(() => (editing ? mates(editing) : readTeam(query.get('team'))));
+  const [parentId, setParentId] = useState(editing?.parent?.game ?? (Number(query.get('remix')) || 0));
+  const [repo, setRepo] = useState('');
+  const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   // the kit names its owner, so a maker needs an address before publishing, not after
   useEffect(() => { useOwner(); }, [useOwner]);
@@ -49,6 +58,12 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   const given = team.reduce((n, m) => n + (Number(m.percent) || 0), 0);
 
+  const parent = editing ? editing.parent : terms(games?.find(g => g.id === parentId));
+  const line = ancestors({ parent }, games ?? []);
+  const readFromGitHub = async () => {
+    setReading(true); setError(null);
+    try { setForm({ ...form, ...await readRepo(repo) }); } catch (e) { setError((e as Error).message); } finally { setReading(false); }
+  };
   const link = safeUrl(form.url);
   const copyOf = link ? games?.find(g => g.id !== editing?.id && g.open && safeUrl(g.url) === link) : undefined;
 
@@ -57,7 +72,10 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
     if (bytes(form.title) > 64) return 'That title is too long.';
     if (!safeUrl(form.url)) return 'The game link must start with https://';
     if (form.cover && !safeUrl(form.cover)) return 'The cover link must start with https://';
-    if (bytes(form.url) > 256 || bytes(form.cover) > 256) return 'That link is too long.';
+    if (form.source && !safeUrl(form.source)) return 'The code link must start with https://';
+    if (!(Number(form.royalty) >= 0 && Number(form.royalty) <= 50)) return 'The royalty can be from 0% to 50%.';
+    if (parentId && !parent) return 'That game is not open to remixes.';
+    if (bytes(form.url) > 256 || bytes(form.cover) > 256 || bytes(form.source) > 256) return 'That link is too long.';
     if (bytes(form.about) > 280) return 'The description is too long.';
     for (const m of team) {
       if (!isAddress(m.to)) return 'A teammate’s Stellar address is not right. Copy it again, it starts with G.';
@@ -76,8 +94,8 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
       const me = useOwner();
       const others = team.map(m => ({ to: m.to, bps: Math.round(Number(m.percent) * 100) }));
       const rest = 10_000 - others.reduce((n, m) => n + m.bps, 0);
-      const listing = { title: form.title.trim(), url: form.url.trim(), about: form.about.trim(), cover: form.cover.trim(), splits: [{ to: me.address, bps: rest }, ...others] };
-      setDone(await (editing ? me.update(editing.id, { ...listing, open: editing.open }) : me.publish(listing)));
+      const listing = { title: form.title.trim(), url: form.url.trim(), about: form.about.trim(), cover: form.cover.trim(), source: form.source.trim(), royaltyBps: Math.round(Number(form.royalty) * 100), splits: [{ to: me.address, bps: rest }, ...others] };
+      setDone(await (editing ? me.update(editing.id, listing, editing.open) : me.publish(listing, parent)));
       await reloadGames();
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
@@ -88,8 +106,8 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
       <div className="mx-auto max-w-xl pt-20 text-center">
         <h1 className="text-5xl">{form.title} is {editing ? 'updated' : 'live'}.</h1>
         <p className="mt-5 text-lg text-quiet">{editing ? 'Players get the new version of the listing from now on.' : 'It is on the home page now and earns from every pass that plays it.'} <Out href={txUrl(done)}>See it on Stellar</Out></p>
-        <div className="mt-8 flex flex-wrap justify-center gap-4">{mine && <LinkButton href={`#/play/${mine.id}`} arrow>Play it</LinkButton>}<LinkButton href="#/creator" look="plain">Your earnings</LinkButton></div>
-        <p className="mt-8 text-sm text-quiet">{wallet ? 'Your connected wallet owns this game.' : 'Your account lives in this browser. Back it up from the Earnings page.'}</p>
+        <div className="mt-8 flex flex-wrap justify-center gap-4">{mine && <LinkButton href={`#/play/${mine.id}`} arrow>Play it</LinkButton>}<LinkButton href="#/creator" look="plain">Your dashboard</LinkButton></div>
+        <p className="mt-8 text-sm text-quiet">{wallet ? 'Your connected wallet owns this game.' : 'Your account lives in this browser. Back it up from your dashboard.'}</p>
       </div>
     );
   }
@@ -100,10 +118,27 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
       <p className="mt-4 max-w-2xl text-lg text-quiet">{editing ? 'Move it to a new link, change the picture or share it differently. New shares also apply to passes that are not settled yet.' : filled ? 'Your agent filled this in. Look it over, above all the shares, then publish.' : 'Host your game anywhere on the web and list it here. It is free, and nobody has to approve it.'}</p>
       <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <form onSubmit={submit} className="grid content-start gap-5" noValidate>
+          {!filled && !editing && (
+            <div className="rounded-3xl border-2 border-ink bg-white p-5">
+              <Field label="Start from GitHub" hint="Fills in the title, description and links. Optional."><span className="flex gap-3"><input className="field min-w-0" type="url" value={repo} onChange={e => setRepo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void readFromGitHub(); } }} placeholder="https://github.com/you/your-game" /><Button type="button" look="plain" busy={reading} disabled={!repo.trim()} onClick={readFromGitHub}>Fill in</Button></span></Field>
+            </div>
+          )}
           <Field label="Title"><input className="field" value={form.title} onChange={set('title')} maxLength={64} required /></Field>
           <Field label="Game link" hint="The page players open. It must allow being shown inside another site."><input className="field" type="url" value={form.url} onChange={set('url')} placeholder="https://" required /></Field>
           <Field label="What is it?" hint="One or two sentences."><textarea className="field" rows={3} value={form.about} onChange={set('about')} maxLength={280} /></Field>
           <Field label="Cover picture link" hint="A wide screenshot. You can leave it empty."><input className="field" type="url" value={form.cover} onChange={set('cover')} placeholder="https://" /></Field>
+          <fieldset className="rounded-3xl border-2 border-ink bg-white p-5">
+            <legend className="px-2 font-heading text-lg font-bold">Remixes</legend>
+            {editing ? line[0] && <p>A remix of <b>{line[0].title}</b>. {editing.parent!.bps / 100}% goes there, and that cannot change.</p> : (
+              <Field label="Is it a remix of a game here?"><select className="field" value={parent ? parentId : 0} onChange={e => setParentId(Number(e.target.value))}><option value={0}>No, it is an original</option>{games?.filter(g => canRemix(g, games)).map(g => <option key={g.id} value={g.id}>{g.title}, {g.royaltyBps / 100}% goes back</option>)}</select></Field>
+            )}
+            {!editing && line[0] && <p className="mt-3 text-sm text-quiet">{line[0].title} gets {parent!.bps / 100}% of whatever this earns, from every pass. Once published, neither of you can change that.</p>}
+            {line.length < 2 && <div className="mt-5 grid gap-5 sm:grid-cols-[9rem_1fr]">
+              <Field label="Your royalty"><span className="flex items-center gap-2"><input className="field" type="number" min="0" max="50" step="any" value={form.royalty} onChange={set('royalty')} />%</span></Field>
+              <Field label="Code link" hint="Optional."><input className="field" type="url" value={form.source} onChange={set('source')} placeholder="https://github.com/…" /></Field>
+              <p className="text-sm text-quiet sm:col-span-2">Your royalty is what others pay you when they remix this game. At 0% it is closed to remixes.</p>
+            </div>}
+          </fieldset>
           <fieldset className="rounded-3xl border-2 border-ink bg-white p-5">
             <legend className="px-2 font-heading text-lg font-bold">Who gets paid</legend>
             <p className="flex font-semibold">You{account && <CopyButton text={account.address} className="ml-2 inline-flex items-center gap-1.5 font-normal text-quiet hover:text-ink" title="Copy your address">{short(account.address)}</CopyButton>}<span className="ml-auto tabular-nums">{Math.max(0, 100 - given)}%</span></p>
@@ -116,7 +151,7 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
             ))}
             {team.length < 3 && <button type="button" onClick={() => setTeam([...team, { to: '', percent: '10' }])} className="mt-4 inline-flex items-center gap-2 font-semibold text-violet-deep"><Plus size={18} />Add a teammate</button>}
           </fieldset>
-          {copyOf && <Note>{`This link is already listed as “${copyOf.title}”.${copyOf.owner === account?.address ? ' You can edit that listing from Earnings.' : ' If the game is yours, name yourself as its owner in the kit and only your listing counts.'}`}</Note>}
+          {copyOf && <Note>{`This link is already listed as “${copyOf.title}”.${copyOf.owner === account?.address ? ' You can edit that listing from your dashboard.' : ' If the game is yours, name yourself as its owner in the kit and only your listing counts.'}`}</Note>}
           {error && <Note>{error}</Note>}
           <Button busy={busy} className="justify-self-start">{editing ? 'Save changes' : 'Publish'}</Button>
         </form>
@@ -125,7 +160,8 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
             <Cover game={{ id: (games?.length ?? 0) + 1, title: form.title || 'Your game', cover: form.cover }} className="aspect-video border-b-2 border-ink" key={form.cover} />
             <div className="p-5"><p className="font-heading text-2xl font-extrabold [overflow-wrap:anywhere]">{form.title || 'Your game'}</p><p className="mt-2 text-quiet [overflow-wrap:anywhere]">{form.about || 'Your description shows here.'}</p></div>
           </Card>
-          <TestRun url={safeUrl(form.url)} owner={account?.address} />
+          <TestRun url={safeUrl(form.url)} owner={account?.address} paidOwners={line.map(g => g.owner)} />
+          {line[0] && <section><h2 className="mb-3 text-xl">Where a whole pass would go</h2><Lineage game={{ id: editing?.id ?? (games?.length ?? 0) + 1, title: form.title || 'Your remix', parent }} games={games ?? []} /></section>}
           {!filled && !editing && <div className="rounded-3xl bg-ink p-5 text-white"><h2 className="mb-4 text-xl">Or let your agent do it</h2><AgentPrompt /></div>}
         </aside>
       </div>

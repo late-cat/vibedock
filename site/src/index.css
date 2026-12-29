@@ -94,6 +94,10 @@
   84%, 100% { opacity: 1; transform: scaleX(0); transform-origin: right; }
 }
 
+/* money on its way from a remix to its original */
+.royalty-drop { animation: royalty-drop 1.6s ease-in-out infinite; }
+@keyframes royalty-drop { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
+
 @media (prefers-reduced-motion: reduce) {
   .logo-intro .logo-guest, .logo-intro .logo-slice, .word-split, .word-half, .word-cut { animation: none; }
   html { scroll-behavior: auto; }

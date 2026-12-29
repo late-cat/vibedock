@@ -12,11 +12,12 @@ export function readKit(data: unknown): KitReport | null {
 
 /**
  * The game itself names its owner, from its own web address, so nobody who merely lists somebody else's link can claim it.
- * `taken` means the game names another account than the one that listed it.
+ * A copied game still names whoever made the original. Listed as a new game it is `taken` and earns nothing. Listed as a
+ * remix it is a `remix`, because then the owner it names is being paid.
  */
-export type Claim = 'verified' | 'unclaimed' | 'taken';
-export const claimOf = (listedBy: string | undefined, kit: KitReport | null): Claim =>
-  !kit?.owner ? 'unclaimed' : kit.owner === listedBy ? 'verified' : 'taken';
+export type Claim = 'verified' | 'remix' | 'unclaimed' | 'taken';
+export const claimOf = (listedBy: string | undefined, kit: KitReport | null, paidOwners: string[] = []): Claim =>
+  !kit?.owner ? 'unclaimed' : kit.owner === listedBy ? 'verified' : paidOwners.includes(kit.owner) ? 'remix' : 'taken';
 
 /** The newest report from the kit inside `frame`. Null until it speaks, or when it has been silent for three seconds. */
 export function useKit(frame: RefObject<HTMLIFrameElement | null>, url: string | null) {
