@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Lists the launch games on the deployed contract, then one open game and a remix of it. Run once after deploy.sh.
+# Lists the launch games on the deployed contract. Run once after deploy.sh. Orbit Hop and its remix Night Shift are published
+# on the site by their owner, whose address their kit names.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app=$(sed -n 's/.*"app": "\(.*\)".*/\1/p' site/src/deployment.json)
 COVERS=${COVERS:-https://vibedock-games.vercel.app/covers}
-OPEN=${OPEN:-https://late-cat.github.io/vibedock/games}
-CODE=https://github.com/late-cat/vibedock/tree/main/docs/games
 key() { stellar --quiet keys public-key "$1"; }
 creator=$(key vibedock-creator); artist=$(key vibedock-artist); sound=$(key vibedock-sound)
 list() { # who title url cover about splits source royalty_bps origin
@@ -20,5 +19,3 @@ team="[{\"to\":\"$creator\",\"bps\":7000},{\"to\":\"$artist\",\"bps\":2000},{\"t
 list vibedock-creator "Skywake" https://skywake.pages.dev/ "$COVERS/skywake.jpg" "Ride an electric hydrofoil across three bays, carving through arches and dodging buoys, boats and ice." "$(solo "$creator")" "" 0 '"Original"'
 list vibedock-creator "Jungle Sniper" https://jungle-sniper.pages.dev/ "$COVERS/jungle-sniper.jpg" "Five jungle hunts from dawn to midnight. Read the wind, hold your breath, and make one shot count." "$team" "" 0 '"Original"'
 list vibedock-creator "Emberwing" https://emberwing-9pe.pages.dev/ "$COVERS/emberwing.jpg" "Ride a dragon over three fortress cities. Dive past the flak, breathe fire and bring the walls down." "$(solo "$creator")" "" 0 '"Original"'
-original=$(list vibedock-creator "Orbit Hop" "$OPEN/orbit-hop/" "$OPEN/orbit-hop/cover.svg" "Leap from planet to planet with one button. One small file, free to remix." "$(solo "$creator")" "$CODE/orbit-hop" 2000 '"Original"')
-list vibedock-artist "Night Shift" "$OPEN/night-shift/" "$OPEN/night-shift/cover.svg" "Orbit Hop after dark. The planets drift now, and the ship is quicker." "$(solo "$artist")" "$CODE/night-shift" 1000 "{\"RemixOf\":{\"game\":$original,\"bps\":2000}}"

@@ -8,6 +8,8 @@ use soroban_sdk::{
 };
 
 const PRICE: i128 = 5_0000000;
+/// Ten cents.
+const PER_MINUTE: i128 = 1000000;
 const FEE_BPS: u32 = 500;
 const START: u64 = 1_800_000_000;
 
@@ -24,7 +26,7 @@ fn world() -> World {
     env.ledger().set_timestamp(START);
     let admin = Address::generate(&env);
     let asset = env.register_stellar_asset_contract_v2(admin.clone()).address();
-    let id = env.register(VibeDock, (admin.clone(), asset.clone(), PRICE, FEE_BPS));
+    let id = env.register(VibeDock, (Config { admin: admin.clone(), token: asset.clone(), price: PRICE, per_minute: PER_MINUTE, fee_bps: FEE_BPS, cashier: None },));
     World { app: VibeDockClient::new(&env, &id), token: TokenClient::new(&env, &asset), admin, env }
 }
 
@@ -75,22 +77,51 @@ impl World {
 }
 
 #[test]
-fn a_pass_is_split_by_playtime() {
+fn a_pass_pays_for_minutes_played_and_the_rest_comes_back() {
     let w = world();
     let ((a, ga), (b, gb)) = (w.solo(), w.solo());
     let (c, _unplayed) = w.solo();
     let p = w.player();
-    w.wait(100);
-    w.app.log_play(&p, &ga, &60);
-    w.app.log_play(&p, &gb, &40);
-    w.app.settle(&p);
-    assert_eq!(w.app.balance(&w.admin), 2500000);
-    assert_eq!(w.app.balance(&a), 2_8500000);
-    assert_eq!(w.app.balance(&b), 1_9000000);
+    w.wait(1000);
+    w.app.log_play(&p, &ga, &360);
+    w.app.log_play(&p, &gb, &240);
+    let refund = w.app.settle(&p);
+    // ten minutes are a dollar: five cents for the platform, the rest by time
+    assert_eq!(refund, Refund { to: p.clone(), amount: 4_0000000 });
+    assert_eq!(w.token.balance(&p), 4_0000000);
+    assert_eq!(w.app.balance(&w.admin), 500000);
+    assert_eq!(w.app.balance(&a), 5700000);
+    assert_eq!(w.app.balance(&b), 3800000);
     assert_eq!(w.app.balance(&c), 0);
-    assert_eq!(w.app.withdraw(&a, &a), 2_8500000);
-    assert_eq!(w.token.balance(&a), 2_8500000);
+    assert_eq!(w.app.withdraw(&a, &a), 5700000);
+    assert_eq!(w.token.balance(&a), 5700000);
     assert_eq!(w.app.try_withdraw(&a, &a), Err(Ok(Error::NothingToWithdraw)));
+}
+
+#[test]
+fn a_few_seconds_cost_a_fraction_of_a_cent() {
+    let w = world();
+    let (o, g) = w.solo();
+    let p = w.player();
+    w.wait(4);
+    w.app.log_play(&p, &g, &4);
+    w.app.settle(&p);
+    assert_eq!(w.token.balance(&p), PRICE - 66666);
+    assert_eq!(w.app.balance(&o) + w.app.balance(&w.admin), 66666);
+}
+
+#[test]
+fn a_pass_never_costs_more_than_it_holds() {
+    let w = world();
+    let ((a, ga), (_, gb)) = (w.solo(), w.solo());
+    let p = w.player();
+    w.wait(10_000);
+    // five dollars at ten cents a minute are fifty minutes
+    assert_eq!(w.app.try_log_play(&p, &ga, &3001), Err(Ok(Error::PassUsedUp)));
+    w.app.log_play(&p, &ga, &3000);
+    assert_eq!(w.app.try_log_play(&p, &gb, &1), Err(Ok(Error::PassUsedUp)));
+    assert_eq!(w.app.settle(&p).amount, 0);
+    assert_eq!((w.token.balance(&p), w.app.balance(&a)), (0, 4_7500000));
 }
 
 #[test]
@@ -107,12 +138,12 @@ fn a_team_is_paid_by_its_shares() {
         ],
     );
     let p = w.player();
-    w.wait(10);
-    w.app.log_play(&p, &g, &10);
+    w.wait(600);
+    w.app.log_play(&p, &g, &600);
     w.app.settle(&p);
-    assert_eq!(w.app.balance(&dev), 3_3250000);
-    assert_eq!(w.app.balance(&art), 9500000);
-    assert_eq!(w.app.balance(&sound), 4750000);
+    assert_eq!(w.app.balance(&dev), 6650000);
+    assert_eq!(w.app.balance(&art), 1900000);
+    assert_eq!(w.app.balance(&sound), 950000);
 }
 
 #[test]
@@ -147,11 +178,12 @@ fn farming_your_own_game_loses_the_fee() {
     let (cheat, g) = w.solo();
     StellarAssetClient::new(&w.env, &w.token.address).mint(&cheat, &PRICE);
     w.app.open_pass(&cheat, &cheat);
-    w.wait(1000);
-    w.app.log_play(&cheat, &g, &1000);
+    w.wait(1200);
+    w.app.log_play(&cheat, &g, &1200);
     w.app.settle(&cheat);
     w.app.withdraw(&cheat, &cheat);
-    assert_eq!(w.token.balance(&cheat), PRICE - PRICE * FEE_BPS as i128 / BPS as i128);
+    // twenty minutes are two dollars, and five percent of that is gone
+    assert_eq!(w.token.balance(&cheat), PRICE - 1000000);
 }
 
 #[test]
@@ -170,14 +202,15 @@ fn only_the_player_settles_early_and_anyone_settles_late() {
     let w = world();
     let (o, g) = w.solo();
     let p = w.player();
-    w.wait(50);
-    w.app.log_play(&p, &g, &50);
+    w.wait(60);
+    w.app.log_play(&p, &g, &60);
     w.env.set_auths(&[]);
     assert!(w.app.try_settle(&p).is_err());
     assert!(w.app.pass(&p).is_some());
     w.wait(PASS_SECONDS);
     w.app.settle(&p);
-    assert_eq!(w.app.balance(&o), 4_7500000);
+    assert_eq!(w.app.balance(&o), 950000);
+    assert_eq!(w.token.balance(&p), PRICE - PER_MINUTE);
 }
 
 #[test]
@@ -198,14 +231,14 @@ fn closing_or_hiding_a_game_never_takes_earned_money() {
     let w = world();
     let (o, g) = w.solo();
     let p = w.player();
-    w.wait(20);
-    w.app.log_play(&p, &g, &10);
+    w.wait(80);
+    w.app.log_play(&p, &g, &60);
     let old = w.app.game(&g);
     w.app.update(&g, &old.listing, &false);
     w.app.set_hidden(&g, &true);
     assert_eq!(w.app.try_log_play(&p, &g, &5), Err(Ok(Error::GameClosed)));
     w.app.settle(&p);
-    assert_eq!(w.app.balance(&o), 4_7500000);
+    assert_eq!(w.app.balance(&o), 950000);
 }
 
 #[test]
@@ -252,15 +285,18 @@ fn no_money_is_made_or_lost() {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         (seed >> 33) % n
     };
-    for round in 1..=25i128 {
+    let mut kept = 0;
+    for _ in 0..25 {
         let p = w.player();
         w.wait(10_000);
         for _ in 0..(1 + next(6)) {
-            w.app.log_play(&p, &games[next(9) as usize], &(1 + next(997)));
+            w.app.log_play(&p, &games[next(9) as usize], &(1 + next(499)));
         }
-        w.app.settle(&p);
+        let back = w.app.settle(&p).amount;
+        assert_eq!(w.token.balance(&p), back);
+        kept += PRICE - back;
         let owed: i128 = people.iter().map(|a| w.app.balance(a)).sum::<i128>() + w.app.balance(&w.admin);
-        assert_eq!(owed, round * PRICE);
+        assert_eq!(owed, kept);
         assert_eq!(w.token.balance(&w.app.address), owed);
     }
 }
@@ -272,13 +308,13 @@ fn a_remix_pays_its_whole_line() {
     let (second, g2) = w.line(5_000, Origin::RemixOf(Parent { game: g1, bps: 2_000 }));
     let (third, g3) = w.line(1_000, Origin::RemixOf(Parent { game: g2, bps: 5_000 }));
     let p = w.player();
-    w.wait(10);
-    w.app.log_play(&p, &g3, &10);
+    w.wait(600);
+    w.app.log_play(&p, &g3, &600);
     w.app.settle(&p);
-    // $4.75: half goes up to the second game, which sends a fifth of that on to the first
-    assert_eq!(w.app.balance(&third), 2_3750000);
-    assert_eq!(w.app.balance(&second), 1_9000000);
-    assert_eq!(w.app.balance(&first), 4750000);
+    // 95 cents: half goes up to the second game, which sends a fifth of that on to the first
+    assert_eq!(w.app.balance(&third), 4750000);
+    assert_eq!(w.app.balance(&second), 3800000);
+    assert_eq!(w.app.balance(&first), 950000);
     let fourth = Origin::RemixOf(Parent { game: g3, bps: 1_000 });
     assert_eq!(w.app.try_publish(&third, &w.app.game(&g3).listing, &fourth), Err(Ok(Error::LineTooLong)));
 }
@@ -300,11 +336,11 @@ fn neither_side_can_change_a_royalty_afterwards() {
     let refused = w.app.try_publish(&remixer, &w.app.game(&g2).listing, &Origin::RemixOf(deal));
     assert_eq!(refused, Err(Ok(Error::NotOpenToRemix)));
     let p = w.player();
-    w.wait(10);
-    w.app.log_play(&p, &g2, &10);
+    w.wait(600);
+    w.app.log_play(&p, &g2, &600);
     w.app.settle(&p);
-    assert_eq!(w.app.balance(&original), 7125000);
-    assert_eq!(w.app.balance(&remixer), 4_0375000);
+    assert_eq!(w.app.balance(&original), 1425000);
+    assert_eq!(w.app.balance(&remixer), 8075000);
 }
 
 /// The largest pass the rules allow must still fit in one transaction, or its money would be stuck.

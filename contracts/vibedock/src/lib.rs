@@ -1,9 +1,9 @@
 #![no_std]
-//! VibeDock: a player's pass pays only the games that player actually played.
+//! VibeDock: players pay web games by the minute, and only for the minutes they play.
 //!
-//! 1. A pass is bought with a token held by this contract.
+//! 1. A pass is bought with a token held by this contract. It is a deposit, not a price.
 //! 2. At the end of a session the player signs how long they played (`log_play`).
-//! 3. `settle` splits that one pass between those games by playtime, after the platform fee.
+//! 3. `settle` charges the pass for those minutes, pays each game for its own, and gives the rest of the deposit back.
 //! 4. Creators withdraw what they earned.
 //!
 //! A game can be a remix of another. The original's owner sets the royalty; the remix accepts it when it is published, and
@@ -11,7 +11,7 @@
 //! of a remix pays its parent, which pays its own parent out of that, so money flows up the whole line.
 //!
 //! What the contract guarantees: a pass pays out once, never more than was paid for it, and the logged playtime can
-//! never exceed the time that has passed since the pass was opened. What it cannot know is whether somebody was really
+//! never exceed the time that has passed since the pass was opened, or what the deposit covers. What it cannot know is whether somebody was really
 //! playing. Lying about it only moves the liar's own money, minus the fee.
 
 use soroban_sdk::{
@@ -57,6 +57,7 @@ pub enum Error {
     NotOpenToRemix = 13,
     TermsChanged = 14,
     LineTooLong = 15,
+    PassUsedUp = 16,
 }
 
 /// One person's share of a game's earnings, in hundredths of a percent.
@@ -114,7 +115,9 @@ pub struct Game {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pass {
     pub payer: Address,
+    /// The deposit, and what a minute of play takes from it. Both are fixed when the pass is opened.
     pub paid: i128,
+    pub per_minute: i128,
     pub fee_bps: u32,
     pub opened_at: u64,
     pub seconds: u64,
@@ -126,8 +129,21 @@ pub struct Pass {
 pub struct Config {
     pub admin: Address,
     pub token: Address,
+    /// What a pass holds, and what a minute of play costs. The same for every game.
     pub price: i128,
+    pub per_minute: i128,
     pub fee_bps: u32,
+    /// A contract that gives deposits back in another currency. If there is one, passes are settled through it and it
+    /// is handed what is left. If not, that goes straight to whoever paid.
+    pub cashier: Option<Address>,
+}
+
+/// What was left of a settled pass, and whose it is.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Refund {
+    pub to: Address,
+    pub amount: i128,
 }
 
 #[contracttype]
@@ -208,11 +224,11 @@ pub struct VibeDock;
 
 #[contractimpl]
 impl VibeDock {
-    pub fn __constructor(env: Env, admin: Address, token: Address, price: i128, fee_bps: u32) {
-        if price <= 0 || fee_bps > MAX_FEE_BPS {
+    pub fn __constructor(env: Env, config: Config) {
+        if config.per_minute <= 0 || config.price < config.per_minute || config.fee_bps > MAX_FEE_BPS {
             panic_with_error!(&env, Error::BadConfig);
         }
-        env.storage().instance().set(&Key::Config, &Config { admin, token, price, fee_bps });
+        env.storage().instance().set(&Key::Config, &config);
         env.storage().instance().set(&Key::GameCount, &0u32);
     }
 
@@ -278,6 +294,7 @@ impl VibeDock {
         let pass = Pass {
             payer: payer.clone(),
             paid: c.price,
+            per_minute: c.per_minute,
             fee_bps: c.fee_bps,
             opened_at: env.ledger().timestamp(),
             seconds: 0,
@@ -305,6 +322,9 @@ impl VibeDock {
         if total > env.ledger().timestamp().saturating_sub(pass.opened_at) {
             return Err(Error::MoreThanElapsed);
         }
+        if cost(&pass, total) > pass.paid {
+            return Err(Error::PassUsedUp);
+        }
         if !pass.plays.contains_key(game) && pass.plays.len() >= MAX_GAMES_PER_PASS {
             return Err(Error::TooManyGames);
         }
@@ -315,37 +335,40 @@ impl VibeDock {
         Ok(())
     }
 
-    /// Close a pass and split it between the games played. The player may do it at any time; after `PASS_SECONDS`
-    /// anyone may. A pass with no playtime goes back, whole, to whoever paid for it.
-    pub fn settle(env: Env, player: Address) -> Result<(), Error> {
+    /// Close a pass: charge it for the minutes played, pay the games, and give the rest back to whoever paid. The player
+    /// may do it at any time; after `PASS_SECONDS` anyone may.
+    pub fn settle(env: Env, player: Address) -> Result<Refund, Error> {
         let key = Key::Pass(player.clone());
         let pass: Pass = env.storage().persistent().get(&key).ok_or(Error::NoOpenPass)?;
         if env.ledger().timestamp() < pass.opened_at + PASS_SECONDS {
             player.require_auth();
         }
+        let c = config(&env);
+        if let Some(cashier) = &c.cashier {
+            cashier.require_auth(); // called any other way, it would be handed money without knowing whose it is
+        }
         // the pass is gone before any money moves, so it can never pay twice
         env.storage().persistent().remove(&key);
 
-        if pass.seconds == 0 {
-            pay(&env, &pass.payer, pass.paid);
-            Settled { player, to_games: 0, fee: 0, refund: pass.paid }.publish(&env);
-            return Ok(());
-        }
-
-        let fee = pass.paid * pass.fee_bps as i128 / BPS as i128;
-        let pool = pass.paid - fee;
+        let used = cost(&pass, pass.seconds);
+        let fee = used * pass.fee_bps as i128 / BPS as i128;
+        let pool = used - fee;
         let mut left = pool;
-        let last = pass.plays.len() - 1;
         for (i, (id, seconds)) in pass.plays.iter().enumerate() {
             // the last game takes what rounding left over, so the parts always add up to the pool
-            let amount = if i as u32 == last { left } else { pool * seconds as i128 / pass.seconds as i128 };
+            let last = i as u32 == pass.plays.len() - 1;
+            let amount = if last { left } else { pool * seconds as i128 / pass.seconds as i128 };
             left -= amount;
             credit_game(&env, id, amount)?;
             GamePaid { player: player.clone(), game: id, seconds, amount }.publish(&env);
         }
-        credit(&env, &config(&env).admin, fee);
-        Settled { player, to_games: pool, fee, refund: 0 }.publish(&env);
-        Ok(())
+        credit(&env, &c.admin, fee);
+        let refund = Refund { to: pass.payer, amount: pass.paid - used };
+        if refund.amount > 0 {
+            pay(&env, c.cashier.as_ref().unwrap_or(&refund.to), refund.amount);
+        }
+        Settled { player, to_games: pool, fee, refund: refund.amount }.publish(&env);
+        Ok(refund)
     }
 
     // ---- platform
@@ -384,6 +407,11 @@ impl VibeDock {
 
 fn config(env: &Env) -> Config {
     env.storage().instance().get(&Key::Config).unwrap()
+}
+
+/// What `seconds` of play cost on this pass.
+fn cost(pass: &Pass, seconds: u64) -> i128 {
+    seconds as i128 * pass.per_minute / 60
 }
 
 fn load_game(env: &Env, id: u32) -> Result<Game, Error> {
