@@ -18,7 +18,7 @@ Nothing to install. It runs on Stellar testnet, so the XLM you pay with is free.
 
 <a href="https://vibedock-games.vercel.app"><img src="docs/media/screens/home-2.jpg" width="880" alt="The VibeDock home page" /></a>
 
-[Games](#games-to-try) · [For players](#for-players-pay-by-the-minute) · [For makers](#for-makers-publish-a-game) · [Remixes](#remixes-the-original-gets-paid) · [Dashboard](#the-dashboard) · [On Stellar](#built-on-stellar) · [Run it](#run-it-yourself) · [Project structure](#project-structure) · [Limits](#what-it-does-not-do-yet)
+[Games](#games-to-try) · [For players](#for-players-pay-by-the-minute) · [For makers](#for-makers-publish-a-game) · [Remixes](#remixes-the-original-gets-paid) · [Dashboard](#the-dashboard) · [On Stellar](#built-on-stellar) · [Run it](#run-it-yourself) · [Project structure](#project-structure)
 
 </div>
 
@@ -109,9 +109,8 @@ This is a real pass from our automated check. [Read it on Stellar](https://stell
 | Who can check the maths | The network | The store | The platform | **Anyone, for every payout** |
 | When somebody remixes your game | Nothing | Nothing | Nothing | **You are paid, by contract** |
 
-**What is new.** Royalties for originals exist elsewhere. Story has them for registered IP, and
-[YouGame](https://yougame.co/terms) for remixes on its own platform, through purchases in its own coins. We did not find these three together:
-the royalty follows **minutes played**, a **public contract** holds and splits the money, and the game stays **on the maker's own host**.
+**What is new.** VibeDock puts three things together: the royalty follows **minutes played**, a **public contract** holds and splits
+the money, and the game stays **on the maker's own host**.
 
 ## The dashboard
 
@@ -233,16 +232,14 @@ vibedock/
 └── .github/workflows/         tests on every push
 ```
 
-## What it does not do yet
+---
 
-- **Playtime is not proof of a human.** The site measures it and the player signs it. A cheat can only redirect their own pass.
-- **A cheat could pay a little less.** Playtime is saved about every two minutes and on Finish. Somebody who knows how could drop the
-  last unsaved stretch.
-- **The owner check is done by the site.** A contract cannot open a web page. Somebody who downloads a game's files can put their own
-  wallet in the line and host the copy. No website can stop that, so we make the honest way pay better.
-- **`data-only` is a door, not a lock.** It turns ordinary visitors into players. Somebody who knows how can take a browser game apart.
-- **A passkey belongs to this site's address,** and the software that connects it to Stellar has not been audited yet.
-- **The test dollar is ours, at 4 test XLM each.** On mainnet the contract would hold USDC, and there would be no till.
-- **It is built for hundreds of games.** Testnet keeps events for about a week. Beyond that it needs an indexer.
-- **New shares also apply to passes that are still open,** so teammates have to trust the owner on that.
-- **One price for every game,** and **the contracts have not been audited.**
+<div align="center">
+
+<a href="https://vibedock-games.vercel.app"><img src="docs/media/footer.svg" width="100%" alt="Your AI built the game. Now it can get paid. A coin travels from the player to the maker to the original" /></a>
+
+**[▶ Play a game](https://vibedock-games.vercel.app/#/games)** · **[Publish yours](https://vibedock-games.vercel.app/#/publish)** · **[See the open numbers](https://vibedock-games.vercel.app/#/numbers)**
+
+Built on Stellar by **Bapi Mondal**
+
+</div>
