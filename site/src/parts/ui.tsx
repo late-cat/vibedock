@@ -28,3 +28,7 @@ export const Note = ({ kind = 'bad', children }: { kind?: 'bad' | 'good'; childr
 export const Out = ({ href, children }: { href: string; children: ReactNode }) => (
   <a href={href} target="_blank" rel="noreferrer" className="inline-block py-2.5 font-semibold text-violet-deep underline decoration-2 underline-offset-2">{children}</a>
 );
+
+export const Chip = ({ on, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { on: boolean }) => (
+  <button type="button" aria-pressed={on} className="min-h-11 rounded-full border-2 border-ink px-4 text-sm font-semibold hover:bg-amber aria-pressed:bg-ink aria-pressed:text-white" {...rest}>{children}</button>
+);
