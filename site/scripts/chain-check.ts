@@ -1,6 +1,6 @@
-// One real pass on testnet, from nothing: new player, pass, two games, settle, and what everyone was paid.
+// One real pass on testnet, from nothing: new player, pass, two games, finish, what everyone was paid, and what came back.
 import assert from 'node:assert/strict';
-import { Account, listGames, readPass, readPayouts, txUrl } from '../src/chain';
+import { Account, listGames, readHoldings, readPass, readPayouts, txUrl } from '../src/chain';
 
 const pause = (s: number) => new Promise(r => setTimeout(r, s * 1000));
 const t0 = Date.now();
@@ -18,15 +18,21 @@ await pause(12);
 say('6 s in ' + a.title, await player.logPlay(a.id, 6));
 say('2 s in ' + b.title, await player.logPlay(b.id, 2));
 assert.deepEqual([...(await readPass(player.address))!.plays], [[a.id, 6], [b.id, 2]]);
+const xlm = async () => Number((await readHoldings(player.address))!.xlm);
+const before = await xlm();
 const settled = await player.settle();
-say('settled', settled);
+say('finished', settled);
+const back = await xlm() - before;
+// eight seconds cost $0.0133333, so $4.9866667 comes back at 4 XLM each, less the network fee
+assert.ok(back > 19.8 && back <= 19.9466668, `${back} XLM came back`);
+say(`${back.toFixed(4)} of 20 XLM came back`);
 assert.equal(await readPass(player.address), null);
 await assert.rejects(player.settle(), /no open pass/);
-say('settling twice was refused');
+say('finishing twice was refused');
 
 await pause(3);
 const paid = (await readPayouts()).filter(p => p.tx === settled);
-assert.deepEqual(paid.map(p => [p.game, p.amount]).sort(), [[a.id, 35_625_000n], [b.id, 11_875_000n]]);
-say(`$4.75 of $5 reached the games, less the 5% fee: ${paid.map(p => `${p.game}: $${Number(p.amount) / 1e7}`).join(', ')}`);
+assert.deepEqual(paid.map(p => [p.game, p.amount]).sort(), [[a.id, 95_000n], [b.id, 31_667n]]);
+say(`8 seconds cost $0.0133. Less the 5% fee the games got: ${paid.map(p => `${p.game}: $${Number(p.amount) / 1e7}`).join(', ')}`);
 
 console.log('all good');

@@ -1,27 +1,34 @@
+import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allPasses, onTheWay, passesOf, playByDay, visitsTo, visitStats } from '../src/activity';
+import { allPasses, onTheWay, passesOf, playByDay, popularity, visitsTo, visitStats } from '../src/activity';
 import { explain, isAddress, type ChainEvent, type Game, type Payout } from '../src/chain';
 import { clipUrl, coverUrl, dollars, duration, repoOf, safeUrl } from '../src/format';
 import { claimOf, readKit } from '../src/kit';
 import { readFileSync } from 'node:fs';
 import { listingFrom } from '../src/github';
 import { ancestors, canRemix, payLine } from '../src/lineage';
-import { shelve, type Kind, type Sort } from '../src/shelf';
+import { listingOf, shelve, type Kind, type Sort } from '../src/shelf';
 import { gameStats, makerStats, payoutsCsv, totals } from '../src/stats';
-import { splitPass } from '../src/split';
+import { lengthOf, splitPass } from '../src/split';
 import { Keypair } from '@stellar/stellar-sdk';
 import { provesAddress, walletError, WalletError } from '../src/wallets';
 
-test('a pass is shared by time and every unit is accounted for', () => {
-  const { shares, fee } = splitPass(50_000_000n, 500, new Map([[1, 6], [2, 2]]));
-  assert.deepEqual(shares.map(s => s.amount), [35_625_000n, 11_875_000n]);
-  assert.equal(fee, 2_500_000n);
-  for (const seconds of [[1, 1, 1], [7, 11, 13], [1, 99_999, 3]]) {
-    const r = splitPass(50_000_001n, 333, new Map(seconds.map((s, i) => [i + 1, s])));
-    assert.equal(r.shares.reduce((n, s) => n + s.amount, r.fee), 50_000_001n);
+const TERMS = { paid: 50_000_000n, perMinute: 1_000_000n, feeBps: 500 };
+
+test('a pass is charged for its minutes, and every unit is accounted for', () => {
+  const ten = splitPass(TERMS, new Map([[1, 360], [2, 240]]));
+  assert.deepEqual([ten.shares.map(s => s.amount), ten.fee, ten.used, ten.refund], [[5_700_000n, 3_800_000n], 500_000n, 10_000_000n, 40_000_000n]);
+  // what somebody who plays for 45 seconds is charged: seven and a half cents
+  assert.equal(splitPass(TERMS, new Map([[1, 45]])).used, 750_000n);
+  for (const seconds of [[1, 1, 1], [7, 11, 13], [1, 2_990, 3], [5_000, 1, 1]]) {
+    const r = splitPass({ ...TERMS, feeBps: 333 }, new Map(seconds.map((s, i) => [i + 1, s])));
+    assert.equal(r.shares.reduce((n, s) => n + s.amount, r.fee + r.refund), TERMS.paid);
+    assert.ok(r.refund >= 0n);
   }
-  assert.deepEqual(splitPass(50_000_000n, 500, new Map([[1, 0]])).shares, []);
+  const none = splitPass(TERMS, new Map([[1, 0]]));
+  assert.deepEqual([none.shares, none.refund], [[], TERMS.paid]);
+  assert.equal(lengthOf(TERMS), 3_000);
 });
 
 test('only https links from other sites are opened', () => {
@@ -70,9 +77,9 @@ test('a game that names its owner cannot be claimed by another listing', () => {
   const say = (owner?: unknown) => readKit({ source: 'vibedock-kit', version: 2, playing: true, owner });
   assert.equal(claimOf('GMAKER', say('GMAKER')), 'verified');
   assert.equal(claimOf('GTHIEF', say('GMAKER')), 'taken');
-  assert.equal(claimOf('GMAKER', say()), 'unclaimed');
-  assert.equal(claimOf('GMAKER', say({ not: 'text' })), 'unclaimed');
-  assert.equal(claimOf('GMAKER', null), 'unclaimed');
+  assert.equal(claimOf('GMAKER', say()), 'unproven');
+  assert.equal(claimOf('GMAKER', say({ not: 'text' })), 'unproven');
+  assert.equal(claimOf('GMAKER', null), 'unproven');
   assert.equal(readKit({ source: 'something else', playing: true }), null);
   assert.equal(readKit('vibedock-kit'), null);
 });
@@ -98,11 +105,12 @@ test('a remix pays its whole line exactly as the contract does', () => {
   assert.deepEqual(games.map(g => canRemix(g, games)), [true, true, false]);
 });
 
-test('a copy earns nothing as a new game, and earns as a remix', () => {
+test('only the account a game names can earn from it, remix or not', () => {
   const kit = readKit({ source: 'vibedock-kit', playing: true, owner: 'GMAKER' });
+  assert.equal(claimOf('GMAKER', kit), 'verified');
+  // pasting an original's own link and calling it a remix is still pasting somebody else's link
   assert.equal(claimOf('GCOPIER', kit), 'taken');
-  assert.equal(claimOf('GCOPIER', kit, ['GMAKER']), 'remix');
-  assert.equal(claimOf('GCOPIER', kit, ['GOTHER']), 'taken');
+  assert.equal(claimOf(undefined, kit), 'taken');
 });
 
 test('royalties are counted once on each side', () => {
@@ -160,18 +168,18 @@ const story: ChainEvent[] = [
   { kind: 'played', player: 'KEY', game: 2, seconds: 60, ...at(6) },
   { kind: 'paid', player: 'KEY', game: 1, seconds: 240, amount: 38_000_000n, ...at(7) },
   { kind: 'paid', player: 'KEY', game: 2, seconds: 60, amount: 9_500_000n, ...at(7) },
-  { kind: 'settled', player: 'KEY', refund: 0n, ...at(7) },
+  { kind: 'settled', player: 'KEY', used: 47_500_000n, refund: 2_500_000n, ...at(7) },
   { kind: 'opened', player: 'OTHER', payer: 'WALLET', paid: 50_000_000n, ...at(8) },
   { kind: 'played', player: 'OTHER', game: 2, seconds: 60, ...at(30) },
   { kind: 'opened', player: 'STRANGER', payer: 'STRANGER', paid: 50_000_000n, ...at(31) },
-  { kind: 'settled', player: 'STRANGER', refund: 50_000_000n, ...at(32) },
+  { kind: 'settled', player: 'STRANGER', used: 0n, refund: 50_000_000n, ...at(32) },
 ];
 
 test('a player sees every pass of their browser, and with a wallet every pass it paid for', () => {
   assert.deepEqual(passesOf(story, 'KEY').map(p => [p.tx, p.shares.map(s => s.game)]), [['t7', [1, 2]]]);
   assert.deepEqual(passesOf(story, 'KEY', 'WALLET').map(p => [p.player, !!p.settledAt]), [['OTHER', false], ['KEY', true]]);
   assert.deepEqual(passesOf(story), []);
-  assert.equal(allPasses(story)[0].refunded, true);
+  assert.deepEqual([allPasses(story)[0].shares, allPasses(story)[0].refund], [[], 50_000_000n]);
 });
 
 test('saves close together are one visit, and open passes show what is on the way', () => {
@@ -179,8 +187,55 @@ test('saves close together are one visit, and open passes show what is on the wa
   assert.deepEqual(visits.map(v => [v.player, v.game, v.seconds]), [['OTHER', 2, 60], ['KEY', 2, 60], ['KEY', 1, 240]]);
   assert.deepEqual(visitStats(visits), { visits: 3, players: 2, seconds: 360, average: 120, cameBack: 1 });
   const games = [made(1, null), made(2, { game: 1, bps: 2_000 })];
-  // only the pass that is still open, after the 5% fee, with a fifth going up to game 1
-  assert.deepEqual(onTheWay(story, games, 'G2'), { amount: 38_000_000n, passes: 1 });
-  assert.deepEqual(onTheWay(story, games, 'G1'), { amount: 9_500_000n, passes: 1 });
+  // only the minute on the pass that is still open, after the 5% fee, with a fifth going up to game 1
+  assert.deepEqual(onTheWay(story, games, 'G2'), { amount: 760_000n, passes: 1 });
+  assert.deepEqual(onTheWay(story, games, 'G1'), { amount: 190_000n, passes: 1 });
   assert.deepEqual(playByDay(story, e => e.game === 2, Date.parse('2026-12-29T12:00:00Z')).at(-1), { day: '2026-12-29', seconds: 120, players: 2 });
+});
+
+test('nobody climbs the list by playing their own game', () => {
+  const mine = { ...made(1, null), owner: 'WALLET' }, other = made(2, null);
+  assert.deepEqual([...popularity(story, [mine, other])], [[2, 120]]);
+});
+
+test('a game opened at its own address leads to its listing', () => {
+  const at = (id: number, url: string, open = true) => ({ ...made(id, null), url, open });
+  const games = [at(1, 'https://a.dev/game/', false), at(2, 'https://a.dev/game/'), at(3, 'https://a.dev/game/index.html'), at(4, 'https://b.dev/')];
+  assert.equal(listingOf('https://a.dev/game/index.html', games)?.id, 2);
+  assert.equal(listingOf('https://b.dev', games)?.id, 4);
+  assert.equal(listingOf('https://c.dev/', games), undefined);
+  assert.equal(listingOf('javascript:alert(1)', games), undefined);
+});
+
+/** Runs the real kit in a pretend game page and returns what it told VibeDock, and what it wrote into the page. */
+function runKit(tag: Record<string, string>, { framedBy, at = 'game.dev' }: { framedBy: string | null; at?: string }) {
+  const heard: { owner: string; playing: boolean }[] = [], written: string[] = [];
+  const element = () => ({ style: {}, append() {} });
+  const window: Record<string, any> = { parent: { postMessage: (m: any) => heard.push(m) } };
+  if (!framedBy) window.parent = window;
+  let tick = () => {};
+  runInNewContext(readFileSync(new URL('../public/kit.js', import.meta.url), 'utf8'), {
+    window, URL, console, navigator: {}, performance, addEventListener() {}, setInterval: (f: () => void) => { tick = f; },
+    location: { hostname: at, origin: `https://${at}`, pathname: '/', ancestorOrigins: framedBy ? [framedBy] : [] },
+    document: { currentScript: { dataset: tag }, title: 'A game', hidden: false, body: element(), write: (s: string) => written.push(s), getElementById: element, createElement: element },
+  });
+  return { heard, written, kit: window.VibeDock, tick: () => tick() };
+}
+const DOCK = 'https://vibedock-games.vercel.app';
+
+test('one line is enough to name the owner, and a game can still say when it is being played', () => {
+  const game = runKit({ owner: 'GMAKER' }, { framedBy: DOCK });
+  assert.deepEqual([game.heard[0].owner, game.heard[0].playing], ['GMAKER', true]);
+  game.kit.init({ isPlaying: () => false });
+  game.tick();
+  assert.deepEqual([game.heard.at(-1)!.owner, game.heard.at(-1)!.playing], ['GMAKER', false]);
+});
+
+test('a game kept to VibeDock loads there and nowhere else', () => {
+  const only = { owner: 'GMAKER', only: '' };
+  assert.equal(runKit(only, { framedBy: DOCK }).written.length, 0);
+  assert.equal(runKit(only, { framedBy: null, at: 'localhost' }).written.length, 0);
+  assert.equal(runKit(only, { framedBy: null }).written.length, 1);
+  assert.equal(runKit(only, { framedBy: 'https://elsewhere.dev' }).written.length, 1);
+  assert.equal(runKit({ owner: 'GMAKER' }, { framedBy: null }).written.length, 0);
 });

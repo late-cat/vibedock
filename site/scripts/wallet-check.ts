@@ -1,7 +1,7 @@
 // The wallet path on testnet, with a script standing in for the wallet: pay, play, settle, send XLM, and be refused.
 import assert from 'node:assert/strict';
 import { Keypair, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
-import { Account, listGames, txUrl } from '../src/chain';
+import { Account, listGames, readHoldings, txUrl } from '../src/chain';
 import type { Wallet } from '../src/wallets';
 
 const pause = (s: number) => new Promise(r => setTimeout(r, s * 1000));
@@ -21,7 +21,12 @@ const mine = (await listGames()).findLast(g => g.owner === browser.address)!;
 say('a wallet paid for a pass', await Account.buyPass(wallet, browser));
 await pause(9);
 say('the browser key logged play', await browser.logPlay(mine.id, 2));
-say('and settled', await browser.settle());
+const xlm = async () => Number((await readHoldings(key.publicKey()))!.xlm);
+const before = await xlm();
+say('and finished', await browser.settle());
+const back = await xlm() - before;
+assert.ok(Math.abs(back - 19.9866668) < 1e-6, `two seconds cost $0.0033333, so the wallet gets the rest and pays no fee: ${back}`);
+say(`${back} of 20 XLM went back to the wallet`);
 await browser.setOpen(mine, false);
 assert.equal(asked, 1, 'the wallet is asked once per pass');
 say('the wallet sent 10 XLM', await wallet.sendXlm(browser.address, '10'));
