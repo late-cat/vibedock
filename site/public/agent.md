@@ -14,11 +14,17 @@ Copy `HOST/kit.js` into the game's own static files, load it in the game's page,
 ```html
 <script src="/kit.js"></script>
 <script>
-  Playsplit.init({ isPlaying: () => /* true only while the player is in control */ game.state === 'playing' });
+  Playsplit.init({
+    owner: 'G...', // the maker's public address, the one that will press Publish
+    isPlaying: () => /* true only while the player is in control */ game.state === 'playing',
+  });
 </script>
 ```
 
 - Find how the game marks menu, loading, paused, playing and finished. `isPlaying` must be true only for playing.
+- Ask the maker for their public address, shown under **Who gets paid** on `HOST/#/publish`. It starts with `G` and is safe to share. Once the
+  game names its owner, Playsplit stops counting playtime for a listing of it made by anybody else. If you do not have the
+  address yet, leave `owner` out and say so.
 - In a module-based game, load `kit.js` with a plain script tag before the module and call `window.Playsplit?.init(...)`
   after the game's state exists.
 - The kit already ignores hidden tabs and players who touched nothing for a minute. Do not add your own timer.
@@ -52,4 +58,4 @@ HOST/#/publish?title=...&url=...&about=...&cover=...&team=G...:20,G...:10
 ```
 
 It opens the publishing page with everything filled in. Tell them what you put in each field and who gets which share, and
-ask them to check it and press Publish. The game is then on the home page and earning, with no approval step.
+ask them to use **Run my game** on that page, check the listing and press Publish. The game is then on the home page and earning, with no approval step.
