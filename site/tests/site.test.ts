@@ -1,9 +1,10 @@
 import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allPasses, onTheWay, passesOf, playByDay, popularity, visitsTo, visitStats } from '../src/activity';
+import { allPasses, onTheWay, passesOf, playByDay, playedOn, popularity, visitsTo, visitStats } from '../src/activity';
 import { explain, isAddress, type ChainEvent, type Game, type Payout } from '../src/chain';
-import { clipUrl, coverUrl, dollars, duration, repoOf, safeUrl } from '../src/format';
+import { clipUrl, coverUrl, dollars, duration, notAGame, repoOf, safeUrl } from '../src/format';
+import { middle, pictureName, pictureRef } from '../src/cover';
 import { claimOf, readKit } from '../src/kit';
 import { readFileSync } from 'node:fs';
 import { listingFrom } from '../src/github';
@@ -175,9 +176,14 @@ const story: ChainEvent[] = [
   { kind: 'settled', player: 'STRANGER', used: 0n, refund: 50_000_000n, ...at(32) },
 ];
 
-test('a player sees every pass of their browser, and with a wallet every pass it paid for', () => {
-  assert.deepEqual(passesOf(story, 'KEY').map(p => [p.tx, p.shares.map(s => s.game)]), [['t7', [1, 2]]]);
-  assert.deepEqual(passesOf(story, 'KEY', 'WALLET').map(p => [p.player, !!p.settledAt]), [['OTHER', false], ['KEY', true]]);
+test('a wallet sees every pass it paid for, and a test account only its own', () => {
+  assert.deepEqual(passesOf(story, 'KEY'), []);
+  assert.deepEqual(passesOf(story, 'STRANGER').map(p => p.player), ['STRANGER']);
+  assert.deepEqual(passesOf(story, 'WALLET').map(p => [p.player, !!p.settledAt]), [['OTHER', false], ['KEY', true]]);
+  // the same key later plays a pass that somebody else paid for
+  const later = [...story, { kind: 'opened', player: 'KEY', payer: 'KEY', paid: 50_000_000n, ...at(40) }, { kind: 'played', player: 'KEY', game: 1, seconds: 30, ...at(41) }] as ChainEvent[];
+  const seconds = (who: string) => later.filter(e => e.kind === 'played' && playedOn(passesOf(later, who), e)).reduce((n, e) => n + (e as { seconds: number }).seconds, 0);
+  assert.deepEqual([seconds('KEY'), seconds('WALLET')], [30, 360]);
   assert.deepEqual(passesOf(story), []);
   assert.deepEqual([allPasses(story)[0].shares, allPasses(story)[0].refund], [[], 50_000_000n]);
 });
@@ -208,7 +214,7 @@ test('a game opened at its own address leads to its listing', () => {
 });
 
 /** Runs the real kit in a pretend game page and returns what it told VibeDock, and what it wrote into the page. */
-function runKit(tag: Record<string, string>, { framedBy, at = 'game.dev' }: { framedBy: string | null; at?: string }) {
+function runKit(tag: Record<string, string>, { framedBy, at = 'game.dev', referrer }: { framedBy: string | null; at?: string; referrer?: string }) {
   const heard: { owner: string; playing: boolean }[] = [], written: string[] = [];
   const element = () => ({ style: {}, append() {} });
   const window: Record<string, any> = { parent: { postMessage: (m: any) => heard.push(m) } };
@@ -216,8 +222,8 @@ function runKit(tag: Record<string, string>, { framedBy, at = 'game.dev' }: { fr
   let tick = () => {};
   runInNewContext(readFileSync(new URL('../public/kit.js', import.meta.url), 'utf8'), {
     window, URL, console, navigator: {}, performance, addEventListener() {}, setInterval: (f: () => void) => { tick = f; },
-    location: { hostname: at, origin: `https://${at}`, pathname: '/', ancestorOrigins: framedBy ? [framedBy] : [] },
-    document: { currentScript: { dataset: tag }, title: 'A game', hidden: false, body: element(), write: (s: string) => written.push(s), getElementById: element, createElement: element },
+    location: { hostname: at, origin: `https://${at}`, pathname: '/', ancestorOrigins: referrer === undefined ? (framedBy ? [framedBy] : []) : undefined },
+    document: { referrer: referrer ?? '', currentScript: { dataset: tag }, title: 'A game', hidden: false, body: element(), write: (s: string) => written.push(s), getElementById: element, createElement: element },
   });
   return { heard, written, kit: window.VibeDock, tick: () => tick() };
 }
@@ -238,4 +244,26 @@ test('a game kept to VibeDock loads there and nowhere else', () => {
   assert.equal(runKit(only, { framedBy: null }).written.length, 1);
   assert.equal(runKit(only, { framedBy: 'https://elsewhere.dev' }).written.length, 1);
   assert.equal(runKit({ owner: 'GMAKER' }, { framedBy: null }).written.length, 0);
+  // Firefox names the framing page only as the referrer; a game that moved between its own pages is left alone
+  const inFirefox = (referrer: string) => runKit(only, { framedBy: 'unknown', referrer }).written.length;
+  assert.deepEqual([`${DOCK}/`, 'https://elsewhere.dev/', 'https://game.dev/menu', ''].map(inFirefox), [0, 1, 0, 0]);
+});
+
+test('a lost connection is explained in words', () => {
+  assert.match(explain(new TypeError('Failed to fetch')), /did not answer/);
+});
+
+test('a dropped picture is named by its hash, and cut from its middle', () => {
+  const ref = pictureRef(new Uint8Array(32).fill(10));
+  assert.equal(ref, `stellar:${'0a'.repeat(32)}`);
+  assert.deepEqual(pictureName(ref), new Uint8Array(32).fill(10));
+  for (const other of ['', 'https://a.dev/x.png', 'stellar:0a', `${ref}0`]) assert.equal(pictureName(other), null);
+  assert.deepEqual(middle(1280, 720), { x: 0, y: 0, w: 1280, h: 720 });
+  assert.deepEqual(middle(1000, 2000), { x: 0, y: 718.75, w: 1000, h: 562.5 });
+});
+
+test('a link that cannot be a playable game is caught before it is opened', () => {
+  assert.match(notAGame('https://github.com/me/my-game')!, /code, not the game/);
+  assert.match(notAGame('https://me.itch.io/my-game')!, /itch\.io/);
+  for (const fine of ['https://me.github.io/my-game/', 'https://my-game.vercel.app/', 'not a link']) assert.equal(notAGame(fine), null);
 });

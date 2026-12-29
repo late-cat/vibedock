@@ -35,6 +35,16 @@ export const tone = (game: number) => TONES[(game - 1) % TONES.length];
 /** The owner and name in a GitHub link. */
 export const repoOf = (link: string): string | null => link.trim().match(/^(?:https:\/\/)?github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/?#].*)?$/)?.[1] ?? null;
 
+/** Why a link cannot be a game players open, when the address alone already tells. */
+export const notAGame = (link: string): string | null => {
+  try {
+    const { hostname, pathname } = new URL(link);
+    if (/^(www\.)?github\.com$|^gist\.github\.com$/.test(hostname)) return 'This link shows the code, not the game. Use the address where the game itself opens, such as its GitHub Pages, Vercel or Netlify link.';
+    if (hostname.endsWith('.itch.io') && pathname.length > 1) return 'An itch.io page does not open inside other sites. Put the game’s files on GitHub Pages, Vercel or Netlify, and use that link.';
+  } catch { /* the form already asks for a real link */ }
+  return null;
+};
+
 /** Only real https links are ever framed, linked or loaded: listings are written by strangers. */
 export const safeUrl = (url: string): string | null => {
   try {

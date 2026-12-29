@@ -1,18 +1,21 @@
 import { Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { isAddress, txUrl, type Game } from '../chain';
-import { safeUrl, short } from '../format';
+import { notAGame, safeUrl, short } from '../format';
 import { CopyButton } from '../parts/CopyButton';
 import { claimOf } from '../kit';
 import { readRepo } from '../github';
 import { ancestors, canRemix } from '../lineage';
 import { Lineage } from '../parts/Lineage';
 import { AgentPrompt } from '../parts/AgentPrompt';
+import { pictureName } from '../cover';
+import { CoverPicker, type Picture } from '../parts/CoverPicker';
 import { Cover } from '../parts/GameCard';
 import { TestRun } from '../parts/TestRun';
 import { Button, Card, LinkButton, Note, Out } from '../parts/ui';
 import { usePlayer } from '../player';
 
+type Problem = { at?: string; say: string };
 type Mate = { to: string; percent: string };
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
@@ -41,19 +44,21 @@ export function Edit({ id }: { id: number }) {
 }
 
 export function Publish({ query, editing }: { query: URLSearchParams; editing?: Game }) {
-  const { useOwner, owner: account, wallet, reloadGames, games } = usePlayer();
+  const { useOwner, useAccount, owner: account, wallet, reloadGames, games } = usePlayer();
   const [form, setForm] = useState(() => {
     const from = (k: 'title' | 'url' | 'about' | 'cover' | 'source') => editing?.[k] ?? query.get(k) ?? '';
-    return { title: from('title'), url: from('url'), about: from('about'), cover: from('cover'), source: from('source'), royalty: editing ? String(editing.royaltyBps / 100) : query.get('royalty') ?? '0' };
+    return { title: from('title'), url: from('url'), about: from('about'), cover: from('cover'), source: from('source'), royalty: editing ? String(editing.royaltyBps / 100) : query.get('royalty') ?? '15' };
   });
   const [team, setTeam] = useState<Mate[]>(() => (editing ? mates(editing) : readTeam(query.get('team'))));
   const [parentId, setParentId] = useState(editing?.parent?.game ?? (Number(query.get('remix')) || 0));
+  const [picture, setPicture] = useState<Picture | null>(null);
   const [repo, setRepo] = useState('');
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   // the kit names its owner, so a maker needs an address before publishing, not after
   useEffect(() => { useOwner(); }, [useOwner]);
   const [error, setError] = useState<string | null>(null);
+  const [where, setWhere] = useState<string | undefined>();
   const [done, setDone] = useState<string | null>(null);
   const filled = query.has('title');
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
@@ -62,7 +67,7 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
   const parent = editing ? editing.parent : terms(games?.find(g => g.id === parentId));
   const line = ancestors({ parent }, games ?? []);
   const readFromGitHub = async () => {
-    setReading(true); setError(null);
+    setReading(true); setError(null); setWhere(undefined);
     try { setForm({ ...form, ...await readRepo(repo) }); } catch (e) { setError((e as Error).message); } finally { setReading(false); }
   };
   const link = safeUrl(form.url);
@@ -70,37 +75,47 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
   const [named, setNamed] = useState<{ url: string; owner: string | null } | null>(null);
   const onNamed = useCallback((url: string, owner: string | null) => setNamed({ url, owner }), []);
   const proven = (!!editing && link === safeUrl(editing.url)) || (named?.url === link && claimOf(account?.address, { playing: false, owner: named?.owner ?? null }) === 'verified');
-  const copyOf = link ? games?.find(g => g.id !== editing?.id && g.open && safeUrl(g.url) === link) : undefined;
+  const copyOf = link ? games?.find(g => g.id !== editing?.id && g.open && !g.hidden && safeUrl(g.url) === link) : undefined;
 
-  const check = (): string | null => {
-    if (!form.title.trim()) return 'Give your game a title.';
-    if (bytes(form.title) > 64) return 'That title is too long.';
-    if (!safeUrl(form.url)) return 'The game link must start with https://';
-    if (form.cover && !safeUrl(form.cover)) return 'The cover link must start with https://';
-    if (form.source && !safeUrl(form.source)) return 'The code link must start with https://';
-    if (!(Number(form.royalty) >= 0 && Number(form.royalty) <= 50)) return 'The royalty can be from 0% to 50%.';
-    if (parentId && !parent) return 'That game is not open to remixes.';
-    if (bytes(form.url) > 256 || bytes(form.cover) > 256 || bytes(form.source) > 256) return 'That link is too long.';
-    if (bytes(form.about) > 280) return 'The description is too long.';
+  /** What is wrong first, and the field it is in. */
+  const check = (): Problem | null => {
+    if (!form.title.trim()) return { at: 'title', say: 'Give your game a title.' };
+    if (bytes(form.title) > 64) return { at: 'title', say: 'That title is too long.' };
+    if (!safeUrl(form.url)) return { at: 'url', say: 'The game link must start with https://' };
+    if (!picture && form.cover && !safeUrl(form.cover) && !pictureName(form.cover)) return { say: 'The cover link must start with https://' };
+    if (notAGame(form.url)) return { at: 'url', say: notAGame(form.url)! };
+    if (form.source && !safeUrl(form.source)) return { at: 'source', say: 'The code link must start with https://' };
+    if (!(Number(form.royalty) >= 0 && Number(form.royalty) <= 50)) return { at: 'royalty', say: 'The royalty can be from 0% to 50%.' };
+    if (parentId && !parent) return { say: 'That game is not open to remixes.' };
+    if (bytes(form.url) > 256 || bytes(form.cover) > 256 || bytes(form.source) > 256) return { say: 'That link is too long.' };
+    if (bytes(form.about) > 280) return { at: 'about', say: 'The description is too long.' };
     for (const m of team) {
-      if (!isAddress(m.to)) return 'A teammate’s Stellar address is not right. Copy it again, it starts with G.';
-      if (!(Number(m.percent) > 0)) return 'Every teammate needs a share above 0%.';
+      if (!isAddress(m.to)) return { say: 'A teammate’s Stellar address is not right. Copy it again, it starts with G.' };
+      if (!(Number(m.percent) > 0)) return { say: 'Every teammate needs a share above 0%.' };
     }
-    if (given >= 100) return 'Leave a share for yourself.';
-    return proven ? null : 'Press “Run my game” first. It has to name your address, so nobody can earn from a game that is not theirs.';
+    if (given >= 100) return { say: 'Leave a share for yourself.' };
+    return proven ? null : { at: 'check', say: 'Press “Check my game” first. It has to name your wallet, so nobody can earn from a game that is not theirs.' };
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const problem = check();
-    setError(problem);
-    if (problem) return;
+    setError(problem && problem.say);
+    setWhere(problem?.at);
+    if (problem) {
+      const field = problem.at && document.getElementById(`publish-${problem.at}`);
+      if (field) { field.scrollIntoView({ block: 'center', behavior: 'smooth' }); field.focus({ preventScroll: true }); }
+      return;
+    }
     setBusy(true);
     try {
       const me = useOwner();
+      // the key in this browser stores the picture, so a wallet is asked only once, to publish
+      const cover = picture ? await useAccount().putPicture(new Uint8Array(await picture.bytes.arrayBuffer())) : form.cover.trim();
+      if (picture) { setForm(f => ({ ...f, cover })); setPicture(null); }
       const others = team.map(m => ({ to: m.to, bps: Math.round(Number(m.percent) * 100) }));
       const rest = 10_000 - others.reduce((n, m) => n + m.bps, 0);
-      const listing = { title: form.title.trim(), url: form.url.trim(), about: form.about.trim(), cover: form.cover.trim(), source: form.source.trim(), royaltyBps: Math.round(Number(form.royalty) * 100), splits: [{ to: me.address, bps: rest }, ...others] };
+      const listing = { title: form.title.trim(), url: form.url.trim(), about: form.about.trim(), cover, source: form.source.trim(), royaltyBps: line.length < 2 ? Math.round(Number(form.royalty) * 100) : 0, splits: [{ to: me.address, bps: rest }, ...others] };
       setDone(await (editing ? me.update(editing.id, listing, editing.open) : me.publish(listing, parent)));
       await reloadGames();
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
@@ -118,6 +133,7 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
     );
   }
 
+  const wrong = (at: string) => (where === at ? error : null);
   return (
     <div className="pt-14">
       <h1 className="text-5xl">{editing ? `Edit ${editing.title}` : filled ? 'Check and publish' : 'Publish your game'}</h1>
@@ -129,10 +145,10 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
               <Field label="Start from GitHub" hint="Fills in the title, description and links. Optional."><span className="flex gap-3"><input className="field min-w-0" type="url" value={repo} onChange={e => setRepo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void readFromGitHub(); } }} placeholder="https://github.com/you/your-game" /><Button type="button" look="plain" busy={reading} disabled={!repo.trim()} onClick={readFromGitHub}>Fill in</Button></span></Field>
             </div>
           )}
-          <Field label="Title"><input className="field" value={form.title} onChange={set('title')} maxLength={64} required /></Field>
-          <Field label="Game link" hint="The page players open. It must allow being shown inside another site."><input className="field" type="url" value={form.url} onChange={set('url')} placeholder="https://" required /></Field>
-          <Field label="What is it?" hint="One or two sentences."><textarea className="field" rows={3} value={form.about} onChange={set('about')} maxLength={280} /></Field>
-          <Field label="Cover picture link" hint="A wide screenshot. You can leave it empty."><input className="field" type="url" value={form.cover} onChange={set('cover')} placeholder="https://" /></Field>
+          <Field label="Title" problem={wrong('title')}><input id="publish-title" className="field" value={form.title} onChange={set('title')} maxLength={64} required /></Field>
+          <Field label="Game link" hint="The page players open. It must allow being shown inside another site." problem={wrong('url')}><input id="publish-url" className="field" type="url" value={form.url} onChange={set('url')} placeholder="https://" required /></Field>
+          <Field label="What is it?" hint="One or two sentences." problem={wrong('about')}><textarea id="publish-about" className="field" rows={3} value={form.about} onChange={set('about')} maxLength={280} /></Field>
+          <CoverPicker link={form.cover} picture={picture} onPicture={setPicture} onLink={cover => setForm(f => ({ ...f, cover }))} />
           <fieldset className="rounded-3xl border-2 border-ink bg-white p-5">
             <legend className="px-2 font-heading text-lg font-bold">Remixes</legend>
             {editing ? line[0] && <p>A remix of <b>{line[0].title}</b>. {editing.parent!.bps / 100}% goes there, and that cannot change.</p> : (
@@ -140,9 +156,9 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
             )}
             {!editing && line[0] && <p className="mt-3 text-sm text-quiet">{line[0].title} gets {parent!.bps / 100}% of whatever this earns, from every pass. Once published, neither of you can change that.</p>}
             {line.length < 2 && <div className="mt-5 grid gap-5 sm:grid-cols-[9rem_1fr]">
-              <Field label="Your royalty"><span className="flex items-center gap-2"><input className="field" type="number" min="0" max="50" step="any" value={form.royalty} onChange={set('royalty')} />%</span></Field>
-              <Field label="Code link" hint="Optional."><input className="field" type="url" value={form.source} onChange={set('source')} placeholder="https://github.com/…" /></Field>
-              <p className="text-sm text-quiet sm:col-span-2">Your royalty is what others pay you when they remix this game. At 0% it is closed to remixes.</p>
+              <Field label="Your royalty" problem={wrong('royalty')}><span className="flex items-center gap-2"><input id="publish-royalty" className="field" type="number" min="0" max="50" step="any" value={form.royalty} onChange={set('royalty')} />%</span></Field>
+              <Field label="Code link" hint="Optional." problem={wrong('source')}><input id="publish-source" className="field" type="url" value={form.source} onChange={set('source')} placeholder="https://github.com/…" /></Field>
+              <p className="text-sm text-quiet sm:col-span-2">{Number(form.royalty) > 0 ? `Others may publish a remix of this game, and ${form.royalty}% of what it earns comes to you. Put 0 if you do not want remixes.` : 'At 0% nobody can publish a remix of this game here.'}</p>
             </div>}
           </fieldset>
           <fieldset className="rounded-3xl border-2 border-ink bg-white p-5">
@@ -158,16 +174,16 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
             {team.length < 3 && <button type="button" onClick={() => setTeam([...team, { to: '', percent: '10' }])} className="mt-4 inline-flex items-center gap-2 font-semibold text-violet-deep"><Plus size={18} />Add a teammate</button>}
           </fieldset>
           {copyOf && <Note>{`This link is already listed as “${copyOf.title}”.${copyOf.owner === account?.address ? ' You can edit that listing from your dashboard.' : ' If the game is yours, put your address in its kit, and only your listing earns.'}`}</Note>}
-          {error && <Note>{error}</Note>}
-          {!proven && <p className="text-sm text-quiet">Before you publish, press <b>Run my game</b> once. It checks that the game names your address.</p>}
+          {error && !(where && where !== 'check') && <Note>{error}</Note>}
+          {!proven && <p className="text-sm text-quiet">One step left: prove the game is yours, in the box named <b>Prove it is yours</b>.</p>}
           <Button busy={busy} className="justify-self-start">{editing ? 'Save changes' : 'Publish'}</Button>
         </form>
         <aside className="grid grid-cols-[minmax(0,1fr)] content-start gap-7">
           <Card pop="var(--color-violet)" className="overflow-hidden">
-            <Cover game={{ id: (games?.length ?? 0) + 1, title: form.title || 'Your game', cover: form.cover }} className="aspect-video border-b-2 border-ink" key={form.cover} />
+            <Cover game={{ id: (games?.length ?? 0) + 1, title: form.title || 'Your game', cover: picture?.preview ?? form.cover }} className="aspect-video border-b-2 border-ink" key={picture?.preview ?? form.cover} />
             <div className="p-5"><p className="font-heading text-2xl font-extrabold [overflow-wrap:anywhere]">{form.title || 'Your game'}</p><p className="mt-2 text-quiet [overflow-wrap:anywhere]">{form.about || 'Your description shows here.'}</p></div>
           </Card>
-          <TestRun url={safeUrl(form.url)} owner={account?.address} onNamed={onNamed} />
+          <div id="publish-check" tabIndex={-1} className="outline-none"><TestRun url={safeUrl(form.url)} owner={account?.address} onNamed={onNamed} /></div>
           {line[0] && <section><h2 className="mb-3 text-xl">Where a whole pass would go</h2><Lineage game={{ id: editing?.id ?? (games?.length ?? 0) + 1, title: form.title || 'Your remix', parent }} games={games ?? []} /></section>}
           {!filled && !editing && <div className="rounded-3xl bg-ink p-5 text-white"><h2 className="mb-4 text-xl">Or let your agent do it</h2><AgentPrompt /></div>}
         </aside>
@@ -176,6 +192,6 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
   );
 }
 
-const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
-  <label className="block"><span className="font-heading text-lg font-bold">{label}</span>{hint && <span className="ml-2 text-sm text-quiet">{hint}</span>}<span className="mt-2 block">{children}</span></label>
+const Field = ({ label, hint, problem, children }: { label: string; hint?: string; problem?: string | null; children: ReactNode }) => (
+  <label className="block"><span className="font-heading text-lg font-bold">{label}</span>{hint && <span className="ml-2 text-sm text-quiet">{hint}</span>}<span className="mt-2 block">{children}</span>{problem && <span role="alert" className="mt-2 block text-sm font-semibold text-red-700">{problem}</span>}</label>
 );
