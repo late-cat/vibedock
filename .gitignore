@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist/
+test_snapshots/
+.env
+.env.*
+!.env.example
+.stellar/
+.DS_Store
+docs/RESUME.md
