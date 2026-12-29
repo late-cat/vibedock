@@ -64,8 +64,8 @@ purchases counted in its own coins. We looked for all of these together and did 
 | [<img src="docs/media/skywake.gif" width="248" alt="Riding an electric hydrofoil past jumping dolphins" />](https://vibedock-games.vercel.app/#/play/1) | [<img src="docs/media/jungle-sniper.gif" width="248" alt="Hunting in the jungle with a sniper rifle" />](https://vibedock-games.vercel.app/#/play/2) | [<img src="docs/media/emberwing.gif" width="248" alt="Flying a dragon that burns a fortress city" />](https://vibedock-games.vercel.app/#/play/3) |
 | Ride an electric hydrofoil | One shot, read the wind | Burn cities from dragonback |
 
-And two small ones that show remixing: [Orbit Hop](https://vibedock-games.vercel.app/#/play/4), one open file, and
-[Night Shift](https://vibedock-games.vercel.app/#/play/5), its remix. [Make your own](https://vibedock-games.vercel.app/#/remix/4).
+And two small ones that show remixing: [Orbit Hop](https://late-cat.github.io/vibedock/games/orbit-hop/), one
+[open file](docs/games/orbit-hop/index.html), and [Night Shift](https://late-cat.github.io/vibedock/games/night-shift/), its remix.
 
 ## How it works
 

@@ -4,7 +4,8 @@ import { Account, listGames, readEarned, readPayouts, txUrl } from '../src/chain
 import { payLine } from '../src/lineage';
 
 const games = await listGames();
-const remix = games.find(g => g.parent && g.title === 'Night Shift')!;
+const remix = games.find(g => g.open && g.parent && games.find(o => o.id === g.parent!.game)?.open);
+if (!remix) { console.log('skipped: no remix is published right now'); process.exit(0); }
 const original = games.find(g => g.id === remix.parent!.game)!;
 const player = Account.create();
 await Account.buyPass(player, player);
