@@ -1,0 +1,176 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Account, listGames, readPass, type Game, type Pass } from './chain';
+import { signIn, walletById, walletError, type WalletId } from './wallets';
+import { splitPass, type Share } from './split';
+
+const KEY = 'playsplit.key';
+const WALLET = 'playsplit.wallet';
+const PENDING = 'playsplit.pending';
+/** Ledger time runs a few seconds behind the clock; the contract refuses playtime that is ahead of it. */
+const LEDGER_LAG = 10;
+
+export type Receipt = { shares: Share[]; fee: bigint; paid: bigint; tx: string };
+type Busy = null | 'opening' | 'saving' | 'settling';
+
+type PlayerState = {
+  games: Game[] | null; gamesError: string | null; reloadGames(): Promise<void>;
+  /** The key in this browser. It signs playtime. */
+  account: Account | null; importSecret(secret: string): void;
+  /** A connected wallet, if there is one. */
+  wallet: Account | null; walletName: string | null;
+  connectWallet(id: WalletId, onAddress?: () => void): Promise<void>; disconnectWallet(): void;
+  /** The card that lists the wallets. */
+  choosingWallet: boolean; chooseWallet(open: boolean): void;
+  /** Whoever pays for passes, owns games and earns: the wallet if connected, else the browser key. */
+  owner: Account | null; useOwner(): Account;
+  pass: Pass | null; busy: Busy; error: string | null; clearError(): void;
+  plays: Map<number, number>;
+  openPass(): Promise<void>; addPlay(game: number, seconds: number): void;
+  save(): Promise<void>; settle(): Promise<Receipt | null>;
+};
+
+const Ctx = createContext<PlayerState | null>(null);
+export const usePlayer = () => useContext(Ctx)!;
+
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window: the key lives until the tab closes */ } },
+  drop: (k: string) => { try { localStorage.removeItem(k); } catch { /* nothing was kept */ } },
+};
+
+function savedAccount(): Account | null {
+  const secret = store.get(KEY);
+  try { return secret ? Account.fromSecret(secret) : null; } catch { return null; }
+}
+function savedWallet(): Account | null {
+  const [id = null, address] = store.get(WALLET)?.split(' ') ?? [];
+  const wallet = walletById(id);
+  return wallet && address ? Account.fromWallet(wallet, address) : null;
+}
+function savedPending(): Map<number, number> {
+  try { return new Map(JSON.parse(store.get(PENDING) ?? '[]')); } catch { return new Map(); }
+}
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function PlayerProvider({ children }: { children: ReactNode }) {
+  const [games, setGames] = useState<Game[] | null>(null);
+  const [gamesError, setGamesError] = useState<string | null>(null);
+  const [account, setAccount] = useState(savedAccount);
+  const [wallet, setWallet] = useState(savedWallet);
+  const [walletName, setWalletName] = useState(() => walletById(store.get(WALLET)?.split(' ')[0] ?? null)?.name ?? null);
+  const [choosingWallet, chooseWallet] = useState(false);
+  const [pass, setPass] = useState<Pass | null>(null);
+  const [pending, setPending] = useState(savedPending);
+  const [busy, setBusy] = useState<Busy>(null);
+  const [error, setError] = useState<string | null>(null);
+  // the running work reads these, never a stale render
+  const now = useRef({ account, wallet, pass, pending });
+  const job = useRef<Promise<unknown> | null>(null);
+
+  const putPass = useCallback((p: Pass | null) => { now.current.pass = p; setPass(p); }, []);
+  const putPending = useCallback((p: Map<number, number>) => {
+    now.current.pending = p; setPending(p); store.set(PENDING, JSON.stringify([...p]));
+  }, []);
+  const putAccount = useCallback((a: Account) => { now.current.account = a; setAccount(a); store.set(KEY, a.secret!); }, []);
+  const putWallet = useCallback((w: Account | null) => { now.current.wallet = w; setWallet(w); }, []);
+
+  const reloadGames = useCallback(async () => {
+    try { setGames(await listGames()); setGamesError(null); } catch (e) { setGamesError(message(e)); }
+  }, []);
+  useEffect(() => { void reloadGames(); }, [reloadGames]);
+  useEffect(() => {
+    if (!account) return;
+    let live = true;
+    readPass(account.address).then(p => { if (live) { putPass(p); if (!p) putPending(new Map()); } }, () => {});
+    return () => { live = false; };
+  }, [account, putPass, putPending]);
+
+  const useAccount = useCallback(() => {
+    if (!now.current.account) putAccount(Account.create());
+    return now.current.account!;
+  }, [putAccount]);
+
+  const useOwner = useCallback(() => now.current.wallet ?? useAccount(), [useAccount]);
+
+  const connectWallet = useCallback(async (id: WalletId, onAddress?: () => void) => {
+    const w = walletById(id)!;
+    try {
+      const address = await w.connect();
+      onAddress?.();
+      await signIn(w, address);
+      store.set(WALLET, `${id} ${address}`);
+      putWallet(Account.fromWallet(w, address)); setWalletName(w.name);
+    } catch (e) { throw walletError(e); }
+  }, [putWallet]);
+  const disconnectWallet = useCallback(() => { store.drop(WALLET); putWallet(null); setWalletName(null); }, [putWallet]);
+
+  /** One Stellar job at a time: they all use the same account's sequence number. */
+  const run = useCallback(<T,>(kind: Busy, work: () => Promise<T>): Promise<T | null> => {
+    const next = (job.current ?? Promise.resolve()).then(async () => {
+      setBusy(kind); setError(null);
+      try { return await work(); } catch (e) { setError(message(e)); return null; } finally { setBusy(null); }
+    });
+    job.current = next;
+    return next;
+  }, []);
+
+  const saveNow = useCallback(async () => {
+    const me = now.current.account;
+    for (const [game, seconds] of [...now.current.pending]) {
+      const p = now.current.pass;
+      if (!me || !p) return;
+      const room = Math.floor(Date.now() / 1000 - p.openedAt - LEDGER_LAG - p.seconds);
+      const part = Math.min(Math.floor(seconds), room);
+      if (part < 1) continue;
+      await me.logPlay(game, part);
+      const left = new Map(now.current.pending);
+      const rest = (left.get(game) ?? 0) - part;
+      if (rest >= 1) left.set(game, rest); else left.delete(game);
+      putPending(left);
+      putPass({ ...p, seconds: p.seconds + part, plays: new Map(p.plays).set(game, (p.plays.get(game) ?? 0) + part) });
+    }
+  }, [putPass, putPending]);
+
+  const openPass = useCallback(async () => {
+    await run('opening', async () => {
+      const me = useAccount();
+      let p = now.current.pass ?? await readPass(me.address);
+      if (!p) { putPending(new Map()); await Account.startFreePass(now.current.wallet ?? me, me); p = await readPass(me.address); }
+      putPass(p);
+    });
+  }, [run, useAccount, putPass, putPending]);
+
+  const addPlay = useCallback((game: number, seconds: number) => {
+    if (!now.current.pass) return;
+    const p = new Map(now.current.pending);
+    p.set(game, (p.get(game) ?? 0) + seconds);
+    putPending(p);
+  }, [putPending]);
+
+  const save = useCallback(async () => {
+    if (now.current.pass && [...now.current.pending.values()].some(s => s >= 1)) await run('saving', saveNow);
+  }, [run, saveNow]);
+
+  const settle = useCallback(() => run('settling', async () => {
+    await saveNow();
+    const { account: me, pass: p } = now.current;
+    if (!me || !p) throw new Error('You have no open pass.');
+    if (!p.seconds) throw new Error('Play for a few more seconds first.');
+    const tx = await me.settle();
+    putPass(null); putPending(new Map());
+    return { ...splitPass(p.paid, p.feeBps, p.plays), paid: p.paid, tx };
+  }), [run, saveNow, putPass, putPending]);
+
+  const plays = useMemo(() => {
+    const all = new Map(pass?.plays ?? []);
+    if (pass) for (const [g, s] of pending) all.set(g, Math.floor((all.get(g) ?? 0) + s));
+    return all;
+  }, [pass, pending]);
+
+  const value: PlayerState = {
+    games, gamesError, reloadGames, account, wallet, walletName, connectWallet, disconnectWallet, choosingWallet, chooseWallet, owner: wallet ?? account, useOwner, pass, busy, error, plays, openPass, addPlay, save, settle,
+    clearError: () => setError(null),
+    importSecret: secret => putAccount(Account.fromSecret(secret.trim())),
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
