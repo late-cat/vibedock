@@ -25,12 +25,15 @@ export function walletError(e: unknown): WalletError {
   return new WalletError('other', message || 'The wallet did not answer. Please try again.');
 }
 
+/** Freighter was renamed in 2026. Many people still have the old name in their browser. */
+const VARIAL = 'Varial (Freighter)';
+
 const freighter: Wallet = {
-  id: 'freighter', name: 'Freighter', about: 'Browser extension', site: 'https://www.freighter.app/',
+  id: 'freighter', name: VARIAL, about: 'Browser extension', site: 'https://www.freighter.app/',
   installed: async () => (await (await import('@stellar/freighter-api')).isConnected()).isConnected,
   async connect() {
     const api = await import('@stellar/freighter-api');
-    if (!(await api.isConnected()).isConnected) throw new WalletError('missing', 'Freighter is not installed in this browser.');
+    if (!(await api.isConnected()).isConnected) throw new WalletError('missing', `${VARIAL} is not installed in this browser.`);
     const got = await api.requestAccess();
     if (got.error) throw got.error;
     await onTestnet(api);
@@ -40,7 +43,7 @@ const freighter: Wallet = {
     const api = await import('@stellar/freighter-api');
     await onTestnet(api);
     const now = await api.getAddress();
-    if (now.address && now.address !== address) throw new WalletError('account', 'Freighter is on another account now. Switch it back, or disconnect and connect again.');
+    if (now.address && now.address !== address) throw new WalletError('account', `${VARIAL} is on another account now. Switch it back, or disconnect and connect again.`);
     const got = await api.signTransaction(xdr, { networkPassphrase, address });
     if (got.error) throw got.error;
     return got.signedTxXdr;
@@ -56,7 +59,7 @@ const freighter: Wallet = {
 async function onTestnet(api: typeof import('@stellar/freighter-api')) {
   const net = await api.getNetworkDetails();
   if (net.error) throw net.error;
-  if (net.networkPassphrase !== networkPassphrase) throw new WalletError('network', `Freighter is set to ${net.network || 'another network'}. Switch it to Test Net and try again.`);
+  if (net.networkPassphrase !== networkPassphrase) throw new WalletError('network', `${VARIAL} is set to ${net.network || 'another network'}. Switch it to Test Net and try again.`);
 }
 
 const xbull: Wallet = {
