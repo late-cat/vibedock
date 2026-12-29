@@ -1,6 +1,7 @@
 # Playsplit
 
-**A home for web games where your pass pays the games you actually play.**
+**Your AI built the game. Now it can get paid.** Playsplit is a home for web games where a player's pass pays the games they
+actually play.
 
 A player opens one $5 pass and plays anything on the site. When they are done, the money is split between the games by the
 time spent in each, and each game's share is split again between the people who made it. Stellar does the splitting, in one
@@ -26,7 +27,7 @@ cd site && npm install && npm run dev
 ```
 
 Open http://127.0.0.1:5199 and press **Play with a free pass**. The browser makes its own testnet account, so you need no
-wallet and no test funds. To use your own, press **Connect wallet**: Freighter, xBull and Albedo work, set to Test Net.
+wallet and no test funds. To use your own, press **Connect wallet**: Varial (formerly Freighter), xBull and Albedo work, set to Test Net.
 
 | Check | Command |
 | --- | --- |
@@ -61,6 +62,17 @@ can only spend the pass it was given.
 | [`site`](site) | The website. It has no server: it reads and writes Stellar from the browser |
 | [`site/public/kit.js`](site/public/kit.js) | One small file a game adds so that menus and loading screens do not count as play |
 
+## For people who publish games
+
+| | |
+| --- | --- |
+| **Test run** | Before anything is signed, the publishing page runs your game in the same frame players get and shows what the kit reports |
+| **Your game stays yours** | The kit can name your address as the game's owner. The site stops counting playtime for a listing made by anybody else, and shows a verified mark on yours |
+| **Change it any time** | New link, new picture, new shares, closed or open again. Only the owner's signature can do it |
+| **Shared earnings** | Up to three teammates, paid by the contract. Addresses are checked for typing slips |
+| **Your numbers** | Players, passes, time and money for each game over the last 7 days, with a CSV for your books. All of it is read from contract events |
+| **Safe framing** | Games run in a sandbox without access to the wallet, the page, the camera, the microphone or payments. The site sends a strict [security policy](site/public/_headers) |
+
 ### On testnet
 
 | | |
@@ -78,6 +90,9 @@ To deploy your own: `scripts/deploy.sh`, then `scripts/seed.sh`, then `site/scri
   redirect their own $5, never anyone else's, and a maker who plays their own game loses the fee. That stops being enough if
   passes are ever given away for real money, so the free pass exists on testnet only.
 - **Without a wallet, the account is a key in the browser.** That is fine for test money and wrong for real money.
+- **The owner check is done by the site, not by the contract.** It works once a game's kit names its owner.
+- **New shares also apply to passes that are not settled yet.** Teammates have to trust the owner on that.
+- **The three launch games are not yet updated with the kit online**, so for now they are counted while they have focus.
 - **The contracts have not been audited.**
 - A game without the kit is counted while its window has focus, which is less exact.
 
