@@ -1,5 +1,7 @@
-import { ArrowLeft, ChevronDown, ChevronUp, Loader2, Maximize } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, ChevronDown, ChevronUp, Loader2, Maximize } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { claimOf, useKit, type Claim } from '../kit';
+import { GameFrame } from '../parts/GameFrame';
 import { ReceiptDialog } from '../parts/ReceiptDialog';
 import { SplitBar } from '../parts/SplitBar';
 import { Button, LinkButton } from '../parts/ui';
@@ -15,23 +17,13 @@ const BAR_LEAVES_AFTER_MS = 4_000;
  * see is whether the game has the keyboard in a visible tab.
  */
 function usePlaying(frame: React.RefObject<HTMLIFrameElement | null>, url: string | null) {
-  const [playing, setPlaying] = useState(false);
+  const { report, spoken } = useKit(frame, url);
+  const [focused, setFocused] = useState(false);
   useEffect(() => {
-    if (!url) return;
-    let kit: { playing: boolean; at: number } | null = null;
-    const origin = new URL(url).origin;
-    const hear = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow || e.origin !== origin || e.data?.source !== 'playsplit-kit') return;
-      kit = { playing: e.data.playing === true, at: performance.now() };
-    };
-    addEventListener('message', hear);
-    const timer = setInterval(() => {
-      const focused = !document.hidden && document.activeElement === frame.current;
-      setPlaying(kit ? kit.playing && performance.now() - kit.at < 3000 && !document.hidden : focused);
-    }, 500);
-    return () => { removeEventListener('message', hear); clearInterval(timer); };
-  }, [frame, url]);
-  return playing;
+    const timer = setInterval(() => setFocused(!document.hidden && document.activeElement === frame.current), 500);
+    return () => clearInterval(timer);
+  }, [frame]);
+  return { report, playing: spoken ? !!report?.playing : focused };
 }
 
 export function Play({ id }: { id: number }) {
@@ -45,8 +37,11 @@ export function Play({ id }: { id: number }) {
   const chooseBar = (show: boolean) => { barChosen.current = true; setBar(show); if (!show) setShowSplit(false); };
   const game = games?.find(g => g.id === id);
   const url = game ? safeUrl(game.url) : null;
-  const playing = usePlaying(frame, url);
-  const counting = playing && !!pass && !!game?.open && busy !== 'settling';
+  const { playing, report } = usePlaying(frame, url);
+  const [claim, setClaim] = useState<Claim>('unclaimed');
+  // a game that goes quiet keeps the owner it named
+  useEffect(() => { if (report) setClaim(claimOf(game?.owner, report)); }, [report, game?.owner]);
+  const counting = playing && claim !== 'taken' && !!pass && !!game?.open && busy !== 'settling';
 
   useEffect(() => { if (url && game?.open) void openPass(); }, [url, game?.open, openPass]);
   useEffect(() => {
@@ -83,7 +78,7 @@ export function Play({ id }: { id: number }) {
 
   const { shares } = pass ? splitPass(pass.paid, pass.feeBps, plays) : { shares: [] };
   const mine = shares.find(s => s.game === id);
-  const status = !game ? 'Loading' : !game.open ? 'Not earning' : receipt ? 'Settled' : !pass ? (busy === 'opening' || !error ? (walletName ? `Approve your free pass in ${walletName}` : 'Opening your free pass') : 'No pass') : busy === 'saving' ? 'Saving to Stellar' : counting ? 'Counting' : 'Paused';
+  const status = !game ? 'Loading' : !game.open ? 'Not earning' : claim === 'taken' ? 'Not counted' : receipt ? 'Settled' : !pass ? (busy === 'opening' || !error ? (walletName ? `Approve your free pass in ${walletName}` : 'Opening your free pass') : 'No pass') : busy === 'saving' ? 'Saving to Stellar' : counting ? 'Counting' : 'Paused';
 
   return (
     <div ref={page} className="relative flex h-dvh flex-col bg-[#0b0f17] text-white">
@@ -95,6 +90,7 @@ export function Play({ id }: { id: number }) {
       <header hidden={!bar} className="relative flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4 border-b border-white/15 px-4 py-2.5">
         <a href="#/" className="flex items-center gap-2 rounded-full py-1 pr-2 font-semibold hover:text-amber"><ArrowLeft size={20} aria-hidden />Games</a>
         <h1 className="max-w-[40vw] truncate text-lg max-sm:sr-only">{game?.title}</h1>
+        {url && <span className="flex items-center gap-1.5 text-sm text-slate-300 max-lg:hidden" title={claim === 'verified' ? 'The game itself names the account that listed it' : 'Where this game is hosted'}>{claim === 'verified' && <BadgeCheck size={16} className="text-mint" aria-label="Verified maker," />}{new URL(url).host}</span>}
         <p className="flex items-center gap-2 text-sm text-slate-300" role="status">
           {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <span className="size-3 rounded-full" style={{ background: counting ? tone(id) : '#64748b' }} />}{status}
         </p>
@@ -118,7 +114,8 @@ export function Play({ id }: { id: number }) {
           <button className="ml-auto underline" onClick={() => { clearError(); if (!pass) void openPass(); }}>{pass ? 'Dismiss' : 'Try again'}</button>
         </div>
       )}
-      {url && <iframe ref={frame} src={url} title={game!.title} className="w-full grow border-0" allow="autoplay; fullscreen; gamepad" sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin" />}
+      {claim === 'taken' && <div role="alert" className="bg-amber px-4 py-2 text-sm font-semibold text-ink">This game names a different owner than the account that listed it here, so your playtime is not counted and your pass will not pay this listing.</div>}
+      {url && <GameFrame ref={frame} url={url} title={game!.title} className="w-full grow" />}
       {receipt && <ReceiptDialog receipt={receipt} games={games} onClose={() => { setReceipt(null); location.hash = '#/'; }} />}
     </div>
   );
