@@ -158,7 +158,7 @@ scripts/          deploy the contracts, list the launch games
 | A remix pays its original | [`f82a1ae0…`](https://stellar.expert/explorer/testnet/tx/f82a1ae057a77987b44d36ea1ad8aec9c2105ce8625b321dc4f4f61d7bca2204) |
 | One account pays 20 XLM, another key plays | [`3375029a…`](https://stellar.expert/explorer/testnet/tx/3375029a249bdecaa9d3c3f87421aa6be1445d11d54f330989eaf3ddce7a03b3) |
 | A maker takes $9.50 out as 38 XLM | [`d3dbab33…`](https://stellar.expert/explorer/testnet/tx/d3dbab33dbeb724fb39a2a6f8f4d8d645ed605091dbba415769c6ca55c52ec78) |
-| The pass in the receipt above | [`6e68fd5a…`](https://stellar.expert/explorer/testnet/tx/6e68fd5ad3ef4abe98f7b0797e97cc8227df881eb23c2872ccb9071b75dd66a1) |
+| The pass in the receipt above | [`b6f95a6d…`](https://stellar.expert/explorer/testnet/tx/b6f95a6d8201676d13d5b15d0b98dd15cb5fa3906fe9db909bbcdc0048e50669) |
 
 `stellar contract build` gives the same bytes as the deployed contracts. SHA-256: `5a9cad24…8c3ecb10` (vibedock) and
 `598be60b…9e01e86ce` (till).
