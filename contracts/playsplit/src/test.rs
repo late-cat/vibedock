@@ -36,16 +36,27 @@ impl World {
         }
         a
     }
+    fn listing(&self, splits: Vec<Split>) -> Listing {
+        let text = |s| String::from_str(&self.env, s);
+        Listing {
+            title: text("A game"),
+            url: text("https://example.com/"),
+            about: text("What it is"),
+            cover: text("https://example.com/cover.jpg"),
+            source: text("https://example.com/source"),
+            splits,
+            royalty_bps: 0,
+        }
+    }
     fn publish(&self, owner: &Address, splits: Vec<Split>) -> u32 {
-        let e = &self.env;
-        self.app.publish(
-            owner,
-            &String::from_str(e, "A game"),
-            &String::from_str(e, "https://example.com/"),
-            &String::from_str(e, "What it is"),
-            &String::from_str(e, "https://example.com/cover.jpg"),
-            &splits,
-        )
+        self.app.publish(owner, &self.listing(splits), &Origin::Original)
+    }
+    /// A game with one owner, open to remixes at `royalty_bps`, itself a remix if it has an origin.
+    fn line(&self, royalty_bps: u32, origin: Origin) -> (Address, u32) {
+        let o = self.person(0);
+        let listing = Listing { royalty_bps, ..self.listing(vec![&self.env, Split { to: o.clone(), bps: BPS }]) };
+        let id = self.app.publish(&o, &listing, &origin);
+        (o, id)
     }
     fn solo(&self) -> (Address, u32) {
         let o = self.person(0);
@@ -77,9 +88,9 @@ fn a_pass_is_split_by_playtime() {
     assert_eq!(w.app.balance(&a), 2_8500000);
     assert_eq!(w.app.balance(&b), 1_9000000);
     assert_eq!(w.app.balance(&c), 0);
-    assert_eq!(w.app.withdraw(&a), 2_8500000);
+    assert_eq!(w.app.withdraw(&a, &a), 2_8500000);
     assert_eq!(w.token.balance(&a), 2_8500000);
-    assert_eq!(w.app.try_withdraw(&a), Err(Ok(Error::NothingToWithdraw)));
+    assert_eq!(w.app.try_withdraw(&a, &a), Err(Ok(Error::NothingToWithdraw)));
 }
 
 #[test]
@@ -139,7 +150,7 @@ fn farming_your_own_game_loses_the_fee() {
     w.wait(1000);
     w.app.log_play(&cheat, &g, &1000);
     w.app.settle(&cheat);
-    w.app.withdraw(&cheat);
+    w.app.withdraw(&cheat, &cheat);
     assert_eq!(w.token.balance(&cheat), PRICE - PRICE * FEE_BPS as i128 / BPS as i128);
 }
 
@@ -177,7 +188,7 @@ fn nobody_acts_for_somebody_else() {
     w.wait(50);
     w.env.set_auths(&[]);
     assert!(w.app.try_log_play(&p, &g, &10).is_err());
-    assert!(w.app.try_withdraw(&o).is_err());
+    assert!(w.app.try_withdraw(&o, &o).is_err());
     assert!(w.app.try_set_hidden(&g, &true).is_err());
     assert_eq!(w.app.pass(&p).unwrap().seconds, 0);
 }
@@ -190,7 +201,7 @@ fn closing_or_hiding_a_game_never_takes_earned_money() {
     w.wait(20);
     w.app.log_play(&p, &g, &10);
     let old = w.app.game(&g);
-    w.app.update(&g, &old.title, &old.url, &old.about, &old.cover, &old.splits, &false);
+    w.app.update(&g, &old.listing, &false);
     w.app.set_hidden(&g, &true);
     assert_eq!(w.app.try_log_play(&p, &g, &5), Err(Ok(Error::GameClosed)));
     w.app.settle(&p);
@@ -202,13 +213,15 @@ fn bad_listings_are_refused() {
     let w = world();
     let o = w.person(0);
     let e = &w.env;
-    let (t, u, h) = (String::from_str(e, "T"), String::from_str(e, "https://x.y/"), String::from_str(e, ""));
     let s = |bps: u32| Split { to: o.clone(), bps };
     for bad in [vec![e], vec![e, s(9_999)], vec![e, s(BPS), s(1)], vec![e, s(0), s(BPS)], vec![e, s(u32::MAX), s(2)]] {
-        assert_eq!(w.app.try_publish(&o, &t, &u, &h, &h, &bad), Err(Ok(Error::BadSplits)));
+        assert_eq!(w.app.try_publish(&o, &w.listing(bad), &Origin::Original), Err(Ok(Error::BadSplits)));
     }
-    let good = vec![e, s(BPS)];
-    assert_eq!(w.app.try_publish(&o, &String::from_str(e, ""), &u, &h, &h, &good), Err(Ok(Error::BadText)));
+    let good = w.listing(vec![e, s(BPS)]);
+    let untitled = Listing { title: String::from_str(e, ""), ..good.clone() };
+    assert_eq!(w.app.try_publish(&o, &untitled, &Origin::Original), Err(Ok(Error::BadText)));
+    let greedy = Listing { royalty_bps: MAX_ROYALTY_BPS + 1, ..good };
+    assert_eq!(w.app.try_publish(&o, &greedy, &Origin::Original), Err(Ok(Error::BadRoyalty)));
     assert_eq!(w.app.game_count(), 0);
 }
 
@@ -225,6 +238,15 @@ fn no_money_is_made_or_lost() {
         people.push(a);
         people.push(b);
     }
+    for i in 0..4u32 {
+        let game = games[i as usize];
+        let parent = w.app.game(&game);
+        let bps = 1_234 + i * 11;
+        w.app.update(&game, &Listing { royalty_bps: bps, ..parent.listing }, &true);
+        let (a, g) = w.line(777, Origin::RemixOf(Parent { game, bps }));
+        people.push(a);
+        games.push(g);
+    }
     let mut seed: u64 = 42;
     let mut next = |n: u64| {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -234,11 +256,82 @@ fn no_money_is_made_or_lost() {
         let p = w.player();
         w.wait(10_000);
         for _ in 0..(1 + next(6)) {
-            w.app.log_play(&p, &games[next(5) as usize], &(1 + next(997)));
+            w.app.log_play(&p, &games[next(9) as usize], &(1 + next(997)));
         }
         w.app.settle(&p);
         let owed: i128 = people.iter().map(|a| w.app.balance(a)).sum::<i128>() + w.app.balance(&w.admin);
         assert_eq!(owed, round * PRICE);
         assert_eq!(w.token.balance(&w.app.address), owed);
     }
+}
+
+#[test]
+fn a_remix_pays_its_whole_line() {
+    let w = world();
+    let (first, g1) = w.line(2_000, Origin::Original);
+    let (second, g2) = w.line(5_000, Origin::RemixOf(Parent { game: g1, bps: 2_000 }));
+    let (third, g3) = w.line(1_000, Origin::RemixOf(Parent { game: g2, bps: 5_000 }));
+    let p = w.player();
+    w.wait(10);
+    w.app.log_play(&p, &g3, &10);
+    w.app.settle(&p);
+    // $4.75: half goes up to the second game, which sends a fifth of that on to the first
+    assert_eq!(w.app.balance(&third), 2_3750000);
+    assert_eq!(w.app.balance(&second), 1_9000000);
+    assert_eq!(w.app.balance(&first), 4750000);
+    let fourth = Origin::RemixOf(Parent { game: g3, bps: 1_000 });
+    assert_eq!(w.app.try_publish(&third, &w.app.game(&g3).listing, &fourth), Err(Ok(Error::LineTooLong)));
+}
+
+#[test]
+fn neither_side_can_change_a_royalty_afterwards() {
+    let w = world();
+    let (original, g1) = w.line(1_500, Origin::Original);
+    let deal = Parent { game: g1, bps: 1_500 };
+    let (remixer, g2) = w.line(0, Origin::RemixOf(deal.clone()));
+    // the original asks for more, and even closes its doors; the remixer edits everything it can
+    let l1 = w.app.game(&g1).listing;
+    w.app.update(&g1, &Listing { royalty_bps: 5_000, ..l1.clone() }, &true);
+    let again = w.app.try_publish(&remixer, &w.app.game(&g2).listing, &Origin::RemixOf(deal.clone()));
+    assert_eq!(again, Err(Ok(Error::TermsChanged)));
+    w.app.update(&g1, &Listing { royalty_bps: 0, ..l1 }, &false);
+    w.app.update(&g2, &w.listing(vec![&w.env, Split { to: remixer.clone(), bps: BPS }]), &true);
+    assert_eq!(w.app.game(&g2).origin, Origin::RemixOf(deal.clone()));
+    let refused = w.app.try_publish(&remixer, &w.app.game(&g2).listing, &Origin::RemixOf(deal));
+    assert_eq!(refused, Err(Ok(Error::NotOpenToRemix)));
+    let p = w.player();
+    w.wait(10);
+    w.app.log_play(&p, &g2, &10);
+    w.app.settle(&p);
+    assert_eq!(w.app.balance(&original), 7125000);
+    assert_eq!(w.app.balance(&remixer), 4_0375000);
+}
+
+/// The largest pass the rules allow must still fit in one transaction, or its money would be stuck.
+#[test]
+fn the_largest_pass_can_be_settled() {
+    let w = world();
+    let team = || {
+        let people = [0; 4].map(|_| w.person(0));
+        let splits = people.clone().map(|to| Split { to, bps: BPS / 4 });
+        (people[0].clone(), Listing { royalty_bps: 5_000, ..w.listing(Vec::from_array(&w.env, splits)) })
+    };
+    let p = w.player();
+    w.wait(100);
+    for _ in 0..MAX_GAMES_PER_PASS {
+        let (mut origin, mut last) = (Origin::Original, 0);
+        for _ in 0..MAX_LINE {
+            let (owner, listing) = team();
+            last = w.app.publish(&owner, &listing, &origin);
+            origin = Origin::RemixOf(Parent { game: last, bps: 5_000 });
+        }
+        w.app.log_play(&p, &last, &3);
+    }
+    let (_, one_more) = w.solo();
+    assert_eq!(w.app.try_log_play(&p, &one_more, &3), Err(Ok(Error::TooManyGames)));
+    w.app.settle(&p);
+    let used = w.env.cost_estimate().resources();
+    // Testnet allows 200 writes, 400 entries, 132,096 bytes and 400 million instructions
+    assert!(used.write_entries < 150, "{}", used.write_entries);
+    assert!(used.instructions < 200_000_000, "{}", used.instructions);
 }

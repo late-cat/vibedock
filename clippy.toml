@@ -1,2 +1,0 @@
-# A contract function takes its whole input as arguments, and the environment is one of them.
-too-many-arguments-threshold = 9
