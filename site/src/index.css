@@ -2,7 +2,7 @@
 @import "@fontsource-variable/outfit";
 @import "@fontsource-variable/plus-jakarta-sans";
 
-/* The look follows the Playful Geometric design system by Pulkit (MIT, see THIRD_PARTY_NOTICES.md). */
+
 @theme {
   --color-paper: #fffdf5;
   --color-ink: #1e293b;
