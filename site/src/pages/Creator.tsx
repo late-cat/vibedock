@@ -1,13 +1,18 @@
+import { Download } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { accountUrl, readEarned, readPayouts, txUrl, type Game, type Payout } from '../chain';
 import { ago, dollars, duration, short, tone } from '../format';
+import { gameStats, payoutsCsv, shareOf } from '../stats';
+import { CopyButton } from '../parts/CopyButton';
 import { Button, Card, LinkButton, Note, Out } from '../parts/ui';
 import { usePlayer } from '../player';
+
+const action = 'inline-flex min-h-11 items-center gap-2 rounded-full px-3 font-semibold text-violet-deep hover:bg-amber disabled:opacity-50';
 
 export function Creator() {
   const { owner: account, account: browserKey, wallet, games, importSecret, reloadGames } = usePlayer();
   const [earned, setEarned] = useState<bigint | null>(null);
-  const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [payouts, setPayouts] = useState<Payout[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [toggling, setToggling] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -15,12 +20,18 @@ export function Creator() {
 
   const load = useCallback(async () => {
     if (!account) return;
-    try { const [e, p] = await Promise.all([readEarned(account.address), readPayouts()]); setEarned(e); setPayouts(p); } catch { setError('Stellar testnet did not answer. Please reload.'); }
+    try { const [e, p] = await Promise.all([readEarned(account.address), readPayouts(true)]); setEarned(e); setPayouts(p); } catch { setError('Stellar testnet did not answer. Please reload.'); }
   }, [account]);
   useEffect(() => { void load(); }, [load]);
 
   const mine = (games ?? []).filter(g => account && (g.owner === account.address || g.splits.some(s => s.to === account.address)));
-  const rows = payouts.filter(p => mine.some(g => g.id === p.game));
+  const rows = (payouts ?? []).filter(p => mine.some(g => g.id === p.game));
+
+  const download = () => {
+    const file = URL.createObjectURL(new Blob([payoutsCsv(rows, mine, account!.address)], { type: 'text/csv' }));
+    Object.assign(document.createElement('a'), { href: file, download: 'playsplit-payouts.csv' }).click();
+    setTimeout(() => URL.revokeObjectURL(file), 1000);
+  };
 
   const withdraw = async () => {
     setBusy(true); setError(null);
@@ -51,21 +62,26 @@ export function Creator() {
           {!mine.length && <div className="mt-4 rounded-3xl border-2 border-dashed border-ink/40 p-7"><p className="text-quiet">Games you publish, or have a share in, show up here with what they earned.</p><LinkButton href="#/publish" className="mt-5">Publish a game</LinkButton></div>}
           <ul className="mt-4 grid gap-4">
             {mine.map(g => {
-              const got = rows.filter(r => r.game === g.id);
-              const share = g.splits.filter(s => s.to === account!.address).reduce((n, s) => n + s.bps, 0) / 100;
+              const { passes, players, seconds, earned: got } = gameStats(rows, g.id);
+              const share = shareOf(g, account!.address) / 100;
               return (
                 <li key={g.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl border-2 border-ink bg-white p-5">
                   <span className="size-5 rounded-full border-2 border-ink" style={{ background: tone(g.id) }} />
                   <a href={`#/play/${g.id}`} className="font-heading text-xl font-bold underline-offset-4 hover:underline">{g.title}</a>
                   <span className="text-sm text-quiet">You get {share}%{!g.open && ', closed'}</span>
-                  <span className="ml-auto text-right"><b className="font-heading text-xl tabular-nums">{dollars(got.reduce((n, r) => n + r.amount, 0n))}</b><span className="block text-sm text-quiet">whole game, {got.length} {got.length === 1 ? 'pass' : 'passes'} lately</span></span>
-                  {g.owner === account!.address && <button type="button" disabled={toggling !== null} onClick={() => toggle(g)} className="min-h-11 rounded-full px-3 font-semibold text-violet-deep hover:bg-amber disabled:opacity-50">{toggling === g.id ? 'Saving' : g.open ? 'Close' : 'Reopen'}</button>}
+                  <span className="ml-auto text-right"><b className="font-heading text-xl tabular-nums">{payouts ? dollars(got) : '…'}</b><span className="block text-sm text-quiet">whole game, last 7 days</span></span>
+                  <p className="w-full text-sm text-quiet">{!payouts ? 'Reading the last 7 days' : passes ? `${players} ${players === 1 ? 'player' : 'players'}, ${passes} ${passes === 1 ? 'pass' : 'passes'}, ${duration(seconds)} played` : 'No settled passes yet this week'}</p>
+                  <div className="-mx-3 flex w-full flex-wrap">
+                    {g.owner === account!.address && <a href={`#/edit/${g.id}`} className={action}>Edit</a>}
+                    <CopyButton text={`${location.origin}/#/play/${g.id}`} className={action}>Copy link</CopyButton>
+                    {g.owner === account!.address && <button type="button" disabled={toggling !== null} onClick={() => toggle(g)} className={action}>{toggling === g.id ? 'Saving' : g.open ? 'Close' : 'Reopen'}</button>}
+                  </div>
                 </li>
               );
             })}
           </ul>
           {rows.length > 0 && (
-            <><h2 className="mt-10 text-2xl">Recent payouts</h2>
+            <><div className="mt-10 flex flex-wrap items-center gap-3"><h2 className="text-2xl">Recent payouts</h2><button type="button" onClick={download} className={`${action} ml-auto`}><Download size={18} aria-hidden />Download CSV</button></div>
               <ul className="mt-4 divide-y-2 divide-line">
                 {rows.slice(0, 12).map((r, i) => (
                   <li key={i} className="flex flex-wrap items-center gap-x-4 py-1"><span className="font-semibold">{games!.find(g => g.id === r.game)!.title}</span><span className="text-quiet">{duration(r.seconds)}, {ago(r.at)}</span><span className="ml-auto font-bold tabular-nums">{dollars(r.amount)}</span><Out href={txUrl(r.tx)}>Proof</Out></li>
