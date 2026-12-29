@@ -3,6 +3,7 @@ import { Creator } from './pages/Creator';
 import { Maker } from './pages/Maker';
 import { Home } from './pages/Home';
 import { Play } from './pages/Play';
+import { Find } from './pages/Find';
 import { Player } from './pages/Player';
 import { Edit, Publish } from './pages/Publish';
 import { Numbers } from './pages/Numbers';
@@ -93,7 +94,7 @@ export function App() {
       <Header path={path} />
       {choosingWallet && <WalletDialog />}
       <main className="mx-auto min-h-[70vh] w-[min(92vw,70rem)]">
-        {maker ? <Maker key={maker[1]} address={maker[1]} /> : remix ? <Remix key={remix[1]} id={Number(remix[1])} /> : path === '/numbers' ? <Numbers /> : path === '/creator' ? <Creator /> : path === '/player' ? <Player /> : path === '/wallet' ? <Wallet /> : edit ? <Edit key={edit[1]} id={Number(edit[1])} /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : <Home />}
+        {maker ? <Maker key={maker[1]} address={maker[1]} /> : remix ? <Remix key={remix[1]} id={Number(remix[1])} /> : path === '/numbers' ? <Numbers /> : path === '/creator' ? <Creator /> : path === '/player' ? <Player /> : path === '/find' ? <Find link={query.get('link') ?? ''} /> : path === '/wallet' ? <Wallet /> : edit ? <Edit key={edit[1]} id={Number(edit[1])} /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : <Home />}
       </main>
       <Footer />
     </>

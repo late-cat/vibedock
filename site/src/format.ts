@@ -5,6 +5,9 @@ export const dollars = (units: bigint | number) => {
   return `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: v > 0 && v < 0.1 ? 4 : 2 })}`;
 };
 
+/** For amounts that grow while somebody watches: always a tenth of a cent. */
+export const fine = (units: bigint) => `$${(Number(units) / 1e7).toFixed(3)}`;
+
 export const duration = (seconds: number) => {
   const s = Math.floor(seconds);
   if (s < 60) return `${s}s`;

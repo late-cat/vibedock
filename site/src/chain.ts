@@ -6,6 +6,7 @@ import { Api, Server } from '@stellar/stellar-sdk/rpc';
 import { scValToNative, xdr } from '@stellar/stellar-sdk';
 import { Client as App, type Game as ChainGame, type Listing as ChainListing, type Parent, type Pass as ChainPass, type Split } from './contracts/app';
 import { Client as Till } from './contracts/till';
+import type { Terms } from './split';
 import deployment from './deployment.json';
 
 export { deployment };
@@ -13,7 +14,7 @@ export type { Parent, Split };
 export type Listing = Omit<ChainListing, 'royalty_bps'> & { royaltyBps: number };
 /** `parent` is the game this one is a remix of, and the part of its earnings that goes there. */
 export type Game = Listing & { id: number; owner: string; open: boolean; hidden: boolean; parent: Parent | null };
-export type Pass = { paid: bigint; feeBps: number; openedAt: number; seconds: number; plays: Map<number, number> };
+export type Pass = Terms & { openedAt: number; seconds: number; plays: Map<number, number> };
 /** Money that reached a game: from a player's pass, or, when `from` is set, as a royalty out of a remix's part of one. */
 export type Payout = { game: number; from?: number; player: string; seconds: number; amount: bigint; tx: string; at: string };
 
@@ -24,9 +25,10 @@ const networkPassphrase = Networks.TESTNET;
 
 const rpc = new Server(RPC);
 const horizon = new Horizon.Server(HORIZON);
-/** What a pass costs in XLM, at the till's fixed testnet rate. */
+/** What a pass holds, in XLM at the till's fixed testnet rate, and what a minute of play takes from it. */
 export const PASS_XLM = deployment.passXlm;
 export const PASS_DOLLARS = 5;
+export const PER_MINUTE = BigInt(deployment.perMinute);
 /** VibeDock's part of a settled pass, for estimates. The contract holds the real one. */
 export const FEE_BPS = 500;
 /** After this long anybody may settle a pass. */
@@ -54,6 +56,7 @@ const APP_ERRORS: Record<number, string> = {
   12: 'The royalty can be at most 50%.',
   13: 'The original is not open to remixes.',
   14: 'The original changed its royalty just now. Reload to see the new one.',
+  16: 'This pass is used up. Finish it to start a new one.',
   15: 'That game is already a remix of a remix. A line holds three games.',
 };
 
@@ -65,7 +68,7 @@ export function explain(e: unknown): string {
   const text = messageOf(e);
   const code = text.match(/Error\(Contract, #(\d+)\)/)?.[1];
   if (code && APP_ERRORS[+code]) return APP_ERRORS[+code];
-  if (/balance is not sufficient|resulting balance|underfunded|insufficient/i.test(text)) return `There is not enough XLM. A pass costs ${PASS_XLM} XLM, and an account keeps a little for itself.`;
+  if (/balance is not sufficient|resulting balance|underfunded|insufficient/i.test(text)) return `There is not enough XLM. A pass takes ${PASS_XLM} XLM, gives back what you do not use, and an account keeps a little for itself.`;
   if (/failed to fetch|network|timeout|retry later|50\d/i.test(text)) return 'Stellar testnet did not answer. Please try again.';
   return text.split('\n')[0].slice(0, 200);
 }
@@ -116,7 +119,7 @@ export async function readPass(player: string): Promise<Pass | null> {
   const p = (await patiently(() => readApp.pass({ player }))).result as ChainPass | undefined;
   if (!p) return null;
   return {
-    paid: p.paid, feeBps: p.fee_bps, openedAt: Number(p.opened_at), seconds: Number(p.seconds),
+    paid: p.paid, perMinute: p.per_minute, feeBps: p.fee_bps, openedAt: Number(p.opened_at), seconds: Number(p.seconds),
     plays: new Map([...p.plays].map(([game, s]) => [Number(game), Number(s)])),
   };
 }
@@ -132,7 +135,7 @@ export type ChainEvent = { at: string; tx: string } & (
   | { kind: 'played'; player: string; game: number; seconds: number }
   | { kind: 'paid'; player: string; game: number; seconds: number; amount: bigint }
   | { kind: 'royalty'; to: number; from: number; amount: bigint }
-  | { kind: 'settled'; player: string; refund: bigint }
+  | { kind: 'settled'; player: string; used: bigint; refund: bigint }
   | { kind: 'withdrawn'; of: string; amount: bigint });
 
 const PAYMENTS = ['game_paid', 'royalty_paid'], REST = ['played', 'pass_opened', 'settled', 'withdrawn'];
@@ -177,12 +180,12 @@ async function eventsBetween(names: string[], startLedger: number, endLedger?: n
 
 function fromEvent(e: Api.EventResponse): ChainEvent {
   const [name, first, second] = e.topic.map(t => scValToNative(t));
-  const data = scValToNative(e.value) as { amount: bigint; seconds: bigint; payer: string; paid: bigint; refund: bigint };
+  const data = scValToNative(e.value) as { amount: bigint; seconds: bigint; payer: string; paid: bigint; refund: bigint; to_games: bigint; fee: bigint };
   const proof = { tx: e.txHash, at: e.ledgerClosedAt };
   switch (name) {
     case 'pass_opened': return { kind: 'opened', player: first, payer: data.payer, paid: data.paid, ...proof };
     case 'played': return { kind: 'played', player: first, game: Number(second), seconds: Number(data.seconds), ...proof };
-    case 'settled': return { kind: 'settled', player: first, refund: data.refund, ...proof };
+    case 'settled': return { kind: 'settled', player: first, used: data.to_games + data.fee, refund: data.refund, ...proof };
     case 'withdrawn': return { kind: 'withdrawn', of: first, amount: data.amount, ...proof };
     case 'royalty_paid': return { kind: 'royalty', to: Number(first), from: Number(second), amount: data.amount, ...proof };
     default: return { kind: 'paid', player: first, game: Number(second), seconds: Number(data.seconds), amount: data.amount, ...proof };
@@ -268,7 +271,8 @@ export class Account {
   logPlay = (game: number, seconds: number) =>
     send(() => this.app.log_play({ player: this.address, game, seconds: BigInt(seconds) }));
 
-  settle = () => send(() => this.app.settle({ player: this.address }));
+  /** Close the pass: the minutes played are paid, and the rest goes back as XLM to whoever bought it. */
+  settle = () => send(() => this.till.finish({ player: this.address }));
 
   async publish(listing: Listing, parent: Parent | null = null): Promise<string> {
     await this.ready();

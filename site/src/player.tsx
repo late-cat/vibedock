@@ -1,15 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Account, listGames, readPass, type Game, type Pass } from './chain';
 import { signIn, walletById, walletError, type WalletId } from './wallets';
-import { splitPass, type Share } from './split';
+import { lengthOf, splitPass, type Share } from './split';
 
 const KEY = 'vibedock.key';
 const WALLET = 'vibedock.wallet';
 const PENDING = 'vibedock.pending';
 /** Ledger time runs a few seconds behind the clock; the contract refuses playtime that is ahead of it. */
-const LEDGER_LAG = 10;
+const LEDGER_LAG = 8;
 
-export type Receipt = { shares: Share[]; fee: bigint; paid: bigint; tx: string };
+export type Receipt = { shares: Share[]; fee: bigint; paid: bigint; used: bigint; refund: bigint; tx: string };
 type Busy = null | 'opening' | 'saving' | 'settling';
 
 type PlayerState = {
@@ -115,13 +115,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
 
-  const saveNow = useCallback(async () => {
+  /** Puts the time played on the ledger. `all` waits the few seconds the ledger is behind, so nothing is left out. */
+  const saveNow = useCallback(async (all = false) => {
     const me = now.current.account;
+    const p = now.current.pass;
+    if (all && p) {
+      const owed = p.seconds + [...now.current.pending.values()].reduce((n, s) => n + Math.floor(s), 0);
+      const early = Math.min(owed + LEDGER_LAG - (Date.now() / 1000 - p.openedAt), LEDGER_LAG + 2);
+      if (early > 0) await new Promise(r => setTimeout(r, early * 1000));
+    }
     for (const [game, seconds] of [...now.current.pending]) {
       const p = now.current.pass;
       if (!me || !p) return;
       const room = Math.floor(Date.now() / 1000 - p.openedAt - LEDGER_LAG - p.seconds);
-      const part = Math.min(Math.floor(seconds), room);
+      const part = Math.min(Math.floor(seconds), room, lengthOf(p) - p.seconds);
       if (part < 1) continue;
       await me.logPlay(game, part);
       const left = new Map(now.current.pending);
@@ -144,7 +151,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const addPlay = useCallback((game: number, seconds: number) => {
     if (!now.current.pass) return;
     const p = new Map(now.current.pending);
-    p.set(game, (p.get(game) ?? 0) + seconds);
+    // a pass that is used up takes no more
+    const left = lengthOf(now.current.pass) - now.current.pass.seconds - [...p.values()].reduce((n, s) => n + s, 0);
+    if (left <= 0) return;
+    p.set(game, (p.get(game) ?? 0) + Math.min(seconds, left));
     putPending(p);
   }, [putPending]);
 
@@ -153,13 +163,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [run, saveNow]);
 
   const settle = useCallback(() => run('settling', async () => {
-    await saveNow();
+    await saveNow(true);
     const { account: me, pass: p } = now.current;
     if (!me || !p) throw new Error('You have no open pass.');
-    if (!p.seconds) throw new Error('Play for a few more seconds first.');
     const tx = await me.settle();
     putPass(null); putPending(new Map());
-    return { ...splitPass(p.paid, p.feeBps, p.plays), paid: p.paid, tx };
+    return { ...splitPass(p, p.plays), paid: p.paid, tx };
   }), [run, saveNow, putPass, putPending]);
 
   const plays = useMemo(() => {

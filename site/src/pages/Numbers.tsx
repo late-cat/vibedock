@@ -13,7 +13,7 @@ export function Numbers() {
   const t = rows && totals(rows);
   const tiles: [string, string | undefined][] = [
     ['paid to makers', t ? dollars(t.paid) : undefined], ['of it royalties to originals', t ? dollars(t.royalties) : undefined],
-    ['passes settled', t?.passes.toLocaleString('en-US')], ['players', t?.players.toLocaleString('en-US')], ['played', t ? duration(t.seconds) : undefined],
+    ['passes finished', t?.passes.toLocaleString('en-US')], ['players', t?.players.toLocaleString('en-US')], ['played', t ? duration(t.seconds) : undefined],
   ];
   return (
     <div className="pt-14">

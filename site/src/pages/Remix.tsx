@@ -20,9 +20,9 @@ export function Remix({ id }: { id: number }) {
       <h1 className="text-5xl [overflow-wrap:anywhere]">Remix {game.title}</h1>
       {free ? (
         <>
-          <p className="mt-4 max-w-2xl text-lg text-quiet">Take it, change it, publish it as yours. {game.royaltyBps / 100}% of what your remix earns goes back to {game.title}, paid by the contract from every pass. Neither of you can change that later.</p>
+          <p className="mt-4 max-w-2xl text-lg text-quiet">Take it, change it, publish it as yours. {game.royaltyBps / 100}% of what your remix earns goes back to {game.title}, paid by the contract from every minute played. Neither of you can change that later.</p>
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-2">
-            <section><h2 className="mb-4 text-2xl">If one player spends a whole pass on it</h2><Lineage game={mine} games={games!} /><p className="mt-3 text-sm text-quiet">A $5 pass, less the 5% fee.</p></section>
+            <section><h2 className="mb-4 text-2xl">If one player plays it for 50 minutes</h2><Lineage game={mine} games={games!} /><p className="mt-3 text-sm text-quiet">Fifty minutes are $5, less our 5%.</p></section>
             <section className="rounded-3xl bg-ink p-6 text-white">
               <h2 className="mb-4 text-2xl">Give this to your agent</h2>
               <AgentPrompt task={`remix game ${id}, ${game.title}${source ? `, from ${source}` : ''}`} />

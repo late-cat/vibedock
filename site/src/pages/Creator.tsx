@@ -1,6 +1,6 @@
 import { Check, ChevronDown, Download } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { onTheWay, playByDay, visitsTo, visitStats } from '../activity';
+import { allPasses, onTheWay, playByDay, visitsTo, visitStats } from '../activity';
 import { payoutsIn, readEarned, txUrl, type Account, type ChainEvent, type Game } from '../chain';
 import { ago, asXlm, dollars, duration, short, tone } from '../format';
 import { AccountBar } from '../parts/AccountBar';
@@ -53,8 +53,8 @@ export function Creator() {
           <BrowserKey />
         </>
       ) : (
-        <Welcome title="See what your games earn" text="Publish a web game from any host and follow it here: who plays, for how long, and what every pass pays you."
-          steps={[['Connect a wallet', 'It owns your games and receives the money. You approve once, then again only when you publish or withdraw.'], ['Publish with one link', 'Title, link, picture. Or let your coding agent fill it in.'], ['Get paid by the minute', 'Each player’s pass is split by time. Withdraw your part as XLM whenever you like.']]}
+        <Welcome title="See what your games earn" text="Publish a web game from any host and follow it here: who plays, for how long, and what every minute pays you."
+          steps={[['Connect a wallet', 'It owns your games and receives the money. You approve once, then again only when you publish or withdraw.'], ['Publish with one link', 'Title, link, picture. Or let your coding agent fill it in.'], ['Get paid by the minute', 'Players pay 10 cents a minute while they play. Withdraw your part as XLM whenever you like.']]}
           other={<LinkButton look="plain" href="#/publish">Try without a wallet</LinkButton>} />
       )}
     </div>
@@ -98,6 +98,9 @@ function Books({ account, events, reload, canEdit }: { account: Account; events:
   }, [metric, week, chosen, events]);
   const listed = useMemo(() => mine.filter(g => show === 'all' || g.open === (show === 'published')).map(game => ({ game, stats: gameStats(rows, game.id), play: visitStats(visits.filter(v => v.game === game.id)) }))
     .sort((a, b) => (a.stats.earned === b.stats.earned ? b.game.id - a.game.id : a.stats.earned < b.stats.earned ? 1 : -1)), [mine, rows, visits, show]);
+  // a wallet plays through a key in the browser, so its own visits are found through the passes it paid for
+  const mineToo = useMemo(() => new Set(allPasses(events ?? []).filter(p => p.payer === me).map(p => p.player)), [events, me]);
+  const isYou = (player: string) => player === me || mineToo.has(player);
   const title = (id: number) => games?.find(g => g.id === id)?.title ?? `Game ${id}`;
 
   const withdraw = async () => {
@@ -170,14 +173,14 @@ function Books({ account, events, reload, canEdit }: { account: Account; events:
           </li>
         ))}
       </ul>
-      {mine.length > 0 && !rows.length && <p className="mt-6 text-quiet">No payouts in the last 7 days. A game is paid when its player settles their pass, or after 30 days if they never do.</p>}
+      {mine.length > 0 && !rows.length && <p className="mt-6 text-quiet">No payouts in the last 7 days. A game is paid when its player presses Finish, or after 30 days if they never do.</p>}
 
       {visits.length > 0 && (
         <section aria-labelledby="visits" className="mt-14">
           <h2 id="visits" className="text-3xl">Latest visits</h2>
-          <p className="mt-2 text-quiet">Playtime is saved about every two minutes and paid when the player settles.</p>
+          <p className="mt-2 text-quiet">Playtime is saved about every two minutes and paid when the player presses Finish.</p>
           <ul className="mt-5 divide-y-2 divide-line rounded-3xl border-2 border-ink bg-white px-5">
-            {visits.slice(0, 6).map((v, i) => <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3"><span aria-hidden className="size-4 rounded-full border-2 border-ink" style={{ background: tone(v.game) }} /><b>{title(v.game)}</b><span className="text-sm text-quiet">by {short(v.player)}, {ago(v.at)}</span><span className="ml-auto font-heading font-bold tabular-nums">{duration(v.seconds)}</span></li>)}
+            {visits.slice(0, 6).map((v, i) => <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3"><span aria-hidden className="size-4 rounded-full border-2 border-ink" style={{ background: tone(v.game) }} /><b>{title(v.game)}</b><span className="text-sm text-quiet">by {isYou(v.player) ? 'you' : short(v.player)}, {ago(v.at)}</span><span className="ml-auto font-heading font-bold tabular-nums">{duration(v.seconds)}</span></li>)}
           </ul>
         </section>
       )}
@@ -200,7 +203,7 @@ function FirstGame({ wallet }: { wallet: boolean }) {
   const steps: [boolean, string, string, ReactNode][] = [
     [wallet, wallet ? 'Wallet connected' : 'Connect a wallet', wallet ? 'Your games and earnings will belong to it.' : 'Optional on the test network. It keeps your games and earnings if this browser is cleared.', !wallet && <Button look="plain" onClick={() => chooseWallet(true)}>Connect wallet</Button>],
     [false, 'Publish your first game', 'It needs a title and a link. The games on the home page belong to the people who published them.', <LinkButton href="#/publish">Publish a game</LinkButton>],
-    [false, 'Get your first player', 'Share the game’s link. Visits show up here within seconds, and money when a player settles.', null],
+    [false, 'Get your first player', 'Share the game’s link. Visits show up here within seconds, and money when a player presses Finish.', null],
   ];
   return (
     <div className="mt-7 grid gap-7 lg:grid-cols-[1.4fr_1fr]">

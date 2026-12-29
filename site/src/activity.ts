@@ -1,19 +1,19 @@
 // What the contract's events say about one player, or about one maker's games.
-import { FEE_BPS, type ChainEvent, type Game } from './chain';
+import { FEE_BPS, PASS_DOLLARS, PER_MINUTE, type ChainEvent, type Game } from './chain';
 import { payLine } from './lineage';
 import { splitPass, type Share } from './split';
 import { csv, exact, lastDays, shareOf } from './stats';
 
-export type PastPass = { player: string; payer?: string; paid?: bigint; openedAt?: string; settledAt?: string; tx?: string; refunded: boolean; shares: Share[] };
+export type PastPass = { player: string; payer?: string; paid?: bigint; openedAt?: string; settledAt?: string; tx?: string; used: bigint; refund: bigint; shares: Share[] };
 
-/** Every pass in the events, newest first. One without `settledAt` is still open, and its shares are what it would pay now. */
+/** Every pass in the events, newest first. One without `settledAt` is still open, and its figures are what it would pay now. */
 export function allPasses(events: ChainEvent[]): PastPass[] {
   const passes: PastPass[] = [];
   const open = new Map<string, PastPass>();
   // a pass opened before the events begin is known only from what it did later
   const of = (player: string) => {
     let pass = open.get(player);
-    if (!pass) { pass = { player, refunded: false, shares: [] }; open.set(player, pass); passes.push(pass); }
+    if (!pass) { pass = { player, used: 0n, refund: 0n, shares: [] }; open.set(player, pass); passes.push(pass); }
     return pass;
   };
   const paid = new Map<string, Share[]>();
@@ -29,11 +29,14 @@ export function allPasses(events: ChainEvent[]): PastPass[] {
       const key = `${e.tx} ${e.player}`;
       paid.set(key, [...(paid.get(key) ?? []), { game: e.game, seconds: e.seconds, amount: e.amount }]);
     } else if (e.kind === 'settled') {
-      Object.assign(of(e.player), { settledAt: e.at, tx: e.tx, refunded: e.refund > 0n, shares: paid.get(`${e.tx} ${e.player}`) ?? [] });
+      Object.assign(of(e.player), { settledAt: e.at, tx: e.tx, used: e.used, refund: e.refund, shares: paid.get(`${e.tx} ${e.player}`) ?? [] });
       open.delete(e.player);
     }
   }
-  for (const pass of open.values()) if (pass.paid) pass.shares = splitPass(pass.paid, FEE_BPS, new Map(pass.shares.map(s => [s.game, s.seconds]))).shares;
+  for (const pass of open.values()) {
+    const { shares, used, refund } = splitPass({ paid: pass.paid ?? BigInt(PASS_DOLLARS) * 10_000_000n, perMinute: PER_MINUTE, feeBps: FEE_BPS }, new Map(pass.shares.map(s => [s.game, s.seconds])));
+    Object.assign(pass, { shares, used, refund });
+  }
   for (const pass of passes) pass.shares.sort((a, b) => b.seconds - a.seconds);
   return passes.reverse();
 }
@@ -51,6 +54,21 @@ export function favourites(passes: PastPass[]): Share[] {
   }
   return [...games.values()].sort((a, b) => b.seconds - a.seconds);
 }
+
+/**
+ * Seconds played per game, for the order of the shelf. A maker's own passes are left out, so nobody climbs by playing
+ * their own game.
+ */
+export function popularity(events: ChainEvent[], games: Game[]): Map<number, number> {
+  const sum = new Map<number, number>();
+  for (const pass of allPasses(events)) for (const s of pass.shares) {
+    const game = games.find(g => g.id === s.game);
+    if (game && !isMaker(game, pass.player, pass.payer)) sum.set(s.game, (sum.get(s.game) ?? 0) + s.seconds);
+  }
+  return sum;
+}
+
+export const isMaker = (game: Game, ...who: (string | undefined)[]) => who.some(a => !!a && (game.owner === a || shareOf(game, a) > 0));
 
 export type Visit = { player: string; game: number; seconds: number; at: string };
 /** The site saves playtime every two minutes, so saves that follow each other closely are one visit. */
@@ -108,5 +126,5 @@ export function onTheWay(events: ChainEvent[], games: Game[], address: string) {
 }
 
 /** A player's settled passes as a spreadsheet. */
-export const passesCsv = (passes: PastPass[], games: Game[]) => csv([['settled', 'game', 'seconds played', 'game got', 'transaction'],
+export const passesCsv = (passes: PastPass[], games: Game[]) => csv([['finished', 'game', 'seconds played', 'game got', 'transaction'],
   ...passes.filter(p => p.settledAt).flatMap(p => p.shares.map(s => [p.settledAt!, games.find(g => g.id === s.game)?.title ?? `Game ${s.game}`, s.seconds, exact(s.amount), p.tx!]))]);

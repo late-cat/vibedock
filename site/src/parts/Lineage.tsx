@@ -5,7 +5,7 @@ import { payLine } from '../lineage';
 
 const EXAMPLE = 47_500_000n;
 
-/** One pass spent on a remix, followed up to the original. `game` may be one that is not published yet. */
+/** Fifty minutes of a remix, followed up to the original. `game` may be one that is not published yet. */
 export function Lineage({ game, games, amount = EXAMPLE }: { game: Pick<Game, 'id' | 'title' | 'parent'>; games: Game[]; amount?: bigint }) {
   const steps = payLine(game, amount, games);
   const all = [game, ...games];

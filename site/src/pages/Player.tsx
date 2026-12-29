@@ -1,8 +1,8 @@
 import { Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { favourites, passesCsv, passesOf, playByDay } from '../activity';
-import { PASS_DAYS, PASS_DOLLARS, PASS_XLM, txUrl, type Game } from '../chain';
-import { ago, dollars, duration } from '../format';
+import { PASS_DAYS, PASS_DOLLARS, PASS_XLM, PER_MINUTE, txUrl, type Game } from '../chain';
+import { ago, asXlm, dollars, duration, fine } from '../format';
 import { AccountBar } from '../parts/AccountBar';
 import { BrowserKey } from '../parts/BrowserKey';
 import { DashboardTop } from '../parts/DashboardTop';
@@ -34,8 +34,8 @@ export function Player() {
         </>
       ) : (
         <>
-          <Welcome title="One pass, every game" text={`A $${PASS_DOLLARS} pass opens everything. Only the games you really play get a part of it, and here you see where every cent went.`}
-            steps={[['Get a pass', `It costs ${PASS_XLM} test XLM and opens with your first game.`], ['Play anything', 'The clock runs while you play, not in menus or idle tabs.'], ['Settle up', 'Your pass is split by time, with a receipt you can check on Stellar.']]}
+          <Welcome title="Pay for the minutes you play" text={`Every game costs ${dollars(PER_MINUTE)} a minute, only while you play. The rest of your money comes back, and here you see where every cent went.`}
+            steps={[['Get a pass', `It holds $${PASS_DOLLARS}, or ${PASS_XLM} test XLM, and opens with your first game.`], ['Play anything', 'The clock runs while you play, not in menus or idle tabs.'], ['Press Finish', 'You pay for your minutes and get the rest back, with a receipt you can check on Stellar.']]}
             other={shelf[0] && <LinkButton look="plain" href={`#/play/${shelf[0].id}`}>Play without a wallet</LinkButton>} />
           <Shelf title="Start with one of these" games={shelf} />
         </>
@@ -59,10 +59,9 @@ function Passes({ shelf }: { shelf: Game[] }) {
   const elsewhere = mine.filter(p => !p.settledAt && p.player !== account?.address);
   const top = useMemo(() => favourites(mine), [mine]);
   const days = useMemo(() => { const keys = new Set(mine.map(p => p.player)); return playByDay(events ?? [], e => keys.has(e.player)); }, [events, mine]);
-  const { shares } = pass ? splitPass(pass.paid, pass.feeBps, plays) : { shares: [] };
+  const { shares, used, refund } = pass ? splitPass(pass, plays) : { shares: [], used: 0n, refund: 0n };
   const played = shares.reduce((n, s) => n + s.seconds, 0);
   const daysLeft = pass ? Math.max(0, Math.ceil(PASS_DAYS - (Date.now() / 1000 - pass.openedAt) / 86_400)) : 0;
-  const paidOut = past.flatMap(p => p.shares).reduce((n, s) => n + s.amount, 0n);
   const makers = new Set(past.flatMap(p => p.shares).map(s => games?.find(g => g.id === s.game)?.owner)).size;
   const value = (v: string) => (events ? v : null);
   const last = shares.length ? shares.reduce((a, b) => (b.seconds > a.seconds ? b : a)) : undefined;
@@ -81,28 +80,28 @@ function Passes({ shelf }: { shelf: Game[] }) {
           <h2 className="text-3xl">{pass ? 'Your open pass' : 'No open pass'}</h2>
           {pass ? (
             <>
-              <p className="mt-2 text-quiet">{dollars(pass.paid)}, opened {ago(new Date(pass.openedAt * 1000).toISOString())}, {daysLeft} days left. {played ? 'Settled now, it would be split like this:' : 'Nothing played on it yet.'}</p>
+              <p className="mt-2 text-quiet">{dollars(pass.paid)}, opened {ago(new Date(pass.openedAt * 1000).toISOString())}, {daysLeft} days left. {played ? `You have used ${fine(used)}, and ${fine(refund)} would come back to you now.` : 'Nothing played on it yet, so all of it would come back.'}</p>
               {played > 0 && <SplitBar shares={shares} games={games} className="mt-5" />}
               <div className="mt-6 flex flex-wrap gap-3">
-                <Button busy={busy === 'settling'} disabled={!played || busy !== null} onClick={finish}>Settle and pay</Button>
+                <Button busy={busy === 'settling'} disabled={busy !== null} onClick={finish}>{played ? 'Finish and get the rest back' : 'Get it back'}</Button>
                 <LinkButton look="plain" href={last ? `#/play/${last.game}` : '#/'}>Keep playing</LinkButton>
               </div>
             </>
           ) : (
             <>
-              <p className="mt-2 text-quiet">Open any game to start one. A pass costs {PASS_XLM} test XLM, and only the games you play are paid from it.</p>
+              <p className="mt-2 text-quiet">Open any game to start one. A pass holds {PASS_XLM} test XLM. You pay {dollars(PER_MINUTE)} for each minute you play and get the rest back.</p>
               <LinkButton className="mt-6" href={again ? `#/play/${again.id}` : '#/'}>{again ? `Play ${again.title}` : 'Pick a game'}</LinkButton>
             </>
           )}
           {error && <div className="mt-5"><Note>{error}</Note></div>}
-          {elsewhere.length > 0 && <p className="mt-6 border-t-2 border-line pt-4 text-sm text-quiet">Your wallet also has {elsewhere.length === 1 ? 'an open pass' : `${elsewhere.length} open passes`} in another browser, {duration(elsewhere.flatMap(p => p.shares).reduce((n, s) => n + s.seconds, 0))} played. Settle {elsewhere.length === 1 ? 'it' : 'them'} there.</p>}
+          {elsewhere.length > 0 && <p className="mt-6 border-t-2 border-line pt-4 text-sm text-quiet">Your wallet also has {elsewhere.length === 1 ? 'an open pass' : `${elsewhere.length} open passes`} in another browser, {duration(elsewhere.flatMap(p => p.shares).reduce((n, s) => n + s.seconds, 0))} played. Finish {elsewhere.length === 1 ? 'it' : 'them'} there.</p>}
         </Card>
         <Card className="flex min-w-0 flex-col p-5 sm:p-7">
           <h2 className="mb-5 text-3xl">Your week</h2>
           <DayChart label="Time played by day" days={days.map(d => ({ day: d.day, value: d.seconds, text: duration(d.seconds) }))} />
           <Tiles className="mt-7 grid-cols-2 border-t-2 border-line pt-6 sm:grid-cols-3" tiles={[
-            ['played', value(duration(days.reduce((n, d) => n + d.seconds, 0)))], ['games', value(String(top.length))], ['passes settled', value(String(past.length))],
-            ['spent on passes', value(`${mine.filter(p => p.paid && !p.refunded).length * PASS_XLM} XLM`)], ['reached makers', value(dollars(paidOut))], ['makers paid', value(String(makers))],
+            ['played', value(duration(days.reduce((n, d) => n + d.seconds, 0)))], [top.length === 1 ? 'game' : 'games', value(String(top.length))], [past.length === 1 ? 'pass finished' : 'passes finished', value(String(past.length))],
+            ['spent', value(asXlm(past.reduce((n, p) => n + p.used, 0n)))], ['came back to you', value(asXlm(past.reduce((n, p) => n + p.refund, 0n)))], [makers === 1 ? 'maker paid' : 'makers paid', value(String(makers))],
           ]} />
         </Card>
       </div>
@@ -132,12 +131,12 @@ function Passes({ shelf }: { shelf: Game[] }) {
         <ul className="mt-5 grid gap-5 lg:grid-cols-2">
           {past.slice(0, room).map(p => (
             <li key={p.tx} className="rounded-3xl border-2 border-ink bg-white p-6">
-              <div className="mb-3 flex items-center gap-4"><span className="mr-auto font-heading text-lg font-bold">{p.refunded ? 'Refunded' : 'Settled'} {ago(p.settledAt!)}</span><Out href={txUrl(p.tx!)}>Proof</Out></div>
-              {p.refunded ? <p className="text-quiet">Nothing was played, so the whole pass went back to whoever paid for it.</p> : <SplitBar shares={p.shares} games={games} />}
+              <div className="mb-3 flex items-center gap-4"><span className="mr-auto font-heading text-lg font-bold">{ago(p.settledAt!)}<span className="block font-body text-sm font-normal text-quiet">paid {fine(p.used)}, got {fine(p.refund)} back</span></span><Out href={txUrl(p.tx!)}>Proof</Out></div>
+              {!p.shares.length ? <p className="text-quiet">Nothing was played, so the whole pass went back to whoever paid for it.</p> : <SplitBar shares={p.shares} games={games} />}
             </li>
           ))}
         </ul>
-      ) : <p className="mt-5 rounded-3xl border-2 border-dashed border-ink/40 p-7 text-quiet">{events ? 'When you settle a pass, its receipt stays here for a week: every game, its minutes and its money.' : 'Reading your passes from Stellar…'}</p>}
+      ) : <p className="mt-5 rounded-3xl border-2 border-dashed border-ink/40 p-7 text-quiet">{events ? 'When you finish a pass, its receipt stays here for a week: every game, its minutes and its money.' : 'Reading your passes from Stellar…'}</p>}
       {past.length > room && <div className="mt-6 text-center"><Button look="plain" onClick={() => setRoom(room + ROWS)}>Show more, {past.length - room} left</Button></div>}
       {receipt && <ReceiptDialog receipt={receipt} games={games} onClose={() => setReceipt(null)} />}
     </>

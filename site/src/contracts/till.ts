@@ -32,7 +32,7 @@ if (typeof window !== "undefined") {
 export const networks = {
   testnet: {
     networkPassphrase: "Test SDF Network ; September 2015",
-    contractId: "CAB5JSYX3OOF4QUYQVO7TJ5DSRXWIW5IH4FDYTQYOLCS4XWADD3G4BAJ",
+    contractId: "CDDFSLPRSIMRMMKVYU4SGMKHYLOMVUEUQLZC5SJYSFUJKOEDHTMXRN7X",
   }
 } as const
 
@@ -44,7 +44,7 @@ export interface Terms {
  */
 dollar: string;
   /**
- * What one pass costs, in dollars.
+ * What one pass holds, in dollars.
  */
 price: i128;
   xlm: string;
@@ -58,6 +58,13 @@ export interface Client {
   terms: (options?: MethodOptions) => Promise<AssembledTransaction<Terms>>
 
   /**
+   * Construct and simulate a finish transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Close `player`'s pass. The games are paid for the minutes played, and the rest goes back, as XLM, to whoever paid.
+   * Returns the XLM given back.
+   */
+  finish: ({player}: {player: string}, options?: MethodOptions) => Promise<AssembledTransaction<i128>>
+
+  /**
    * Construct and simulate a buy_pass transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
    * `payer` pays XLM and gets an open pass for it. `player` is the key that signs playtime: the payer itself, or a
    * key kept in the player's browser so that a wallet need not be asked during play.
@@ -69,6 +76,12 @@ export interface Client {
    * Take out everything `of` has earned, as XLM. The dollars it was counted in are destroyed.
    */
   cash_out: ({of}: {of: string}, options?: MethodOptions) => Promise<AssembledTransaction<i128>>
+
+  /**
+   * Construct and simulate a finish_old transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * The same without the player's signature, for a pass its player left behind. The app allows it after 30 days.
+   */
+  finish_old: ({player}: {player: string}, options?: MethodOptions) => Promise<AssembledTransaction<i128>>
 
 }
 export class Client extends ContractClient {
@@ -90,17 +103,21 @@ export class Client extends ContractClient {
   }
   constructor(public readonly options: ContractClientOptions) {
     super(
-      new ContractSpec([ "AAAAAQAAAAAAAAAAAAAABVRlcm1zAAAAAAAABQAAAAAAAAADYXBwAAAAABMAAAAyVGhlIHRlc3QgZG9sbGFyLiBUaGlzIGNvbnRyYWN0IGlzIGl0cyBvbmx5IGlzc3Vlci4AAAAAAAZkb2xsYXIAAAAAABMAAAAgV2hhdCBvbmUgcGFzcyBjb3N0cywgaW4gZG9sbGFycy4AAAAFcHJpY2UAAAAAAAALAAAAAAAAAAN4bG0AAAAAEwAAAAAAAAAOeGxtX3Blcl9kb2xsYXIAAAAAAAs=",
+      new ContractSpec([ "AAAAAQAAAAAAAAAAAAAABVRlcm1zAAAAAAAABQAAAAAAAAADYXBwAAAAABMAAAAyVGhlIHRlc3QgZG9sbGFyLiBUaGlzIGNvbnRyYWN0IGlzIGl0cyBvbmx5IGlzc3Vlci4AAAAAAAZkb2xsYXIAAAAAABMAAAAgV2hhdCBvbmUgcGFzcyBob2xkcywgaW4gZG9sbGFycy4AAAAFcHJpY2UAAAAAAAALAAAAAAAAAAN4bG0AAAAAEwAAAAAAAAAOeGxtX3Blcl9kb2xsYXIAAAAAAAs=",
         "AAAAAAAAAAAAAAAFdGVybXMAAAAAAAAAAAAAAQAAB9AAAAAFVGVybXMAAAA=",
+        "AAAAAAAAAI5DbG9zZSBgcGxheWVyYCdzIHBhc3MuIFRoZSBnYW1lcyBhcmUgcGFpZCBmb3IgdGhlIG1pbnV0ZXMgcGxheWVkLCBhbmQgdGhlIHJlc3QgZ29lcyBiYWNrLCBhcyBYTE0sIHRvIHdob2V2ZXIgcGFpZC4KUmV0dXJucyB0aGUgWExNIGdpdmVuIGJhY2suAAAAAAAGZmluaXNoAAAAAAABAAAAAAAAAAZwbGF5ZXIAAAAAABMAAAABAAAACw==",
         "AAAAAAAAAL9gcGF5ZXJgIHBheXMgWExNIGFuZCBnZXRzIGFuIG9wZW4gcGFzcyBmb3IgaXQuIGBwbGF5ZXJgIGlzIHRoZSBrZXkgdGhhdCBzaWducyBwbGF5dGltZTogdGhlIHBheWVyIGl0c2VsZiwgb3IgYQprZXkga2VwdCBpbiB0aGUgcGxheWVyJ3MgYnJvd3NlciBzbyB0aGF0IGEgd2FsbGV0IG5lZWQgbm90IGJlIGFza2VkIGR1cmluZyBwbGF5LgAAAAAIYnV5X3Bhc3MAAAACAAAAAAAAAAVwYXllcgAAAAAAABMAAAAAAAAABnBsYXllcgAAAAAAEwAAAAA=",
         "AAAAAAAAAFlUYWtlIG91dCBldmVyeXRoaW5nIGBvZmAgaGFzIGVhcm5lZCwgYXMgWExNLiBUaGUgZG9sbGFycyBpdCB3YXMgY291bnRlZCBpbiBhcmUgZGVzdHJveWVkLgAAAAAAAAhjYXNoX291dAAAAAEAAAAAAAAAAm9mAAAAAAATAAAAAQAAAAs=",
+        "AAAAAAAAAGxUaGUgc2FtZSB3aXRob3V0IHRoZSBwbGF5ZXIncyBzaWduYXR1cmUsIGZvciBhIHBhc3MgaXRzIHBsYXllciBsZWZ0IGJlaGluZC4gVGhlIGFwcCBhbGxvd3MgaXQgYWZ0ZXIgMzAgZGF5cy4AAAAKZmluaXNoX29sZAAAAAAAAQAAAAAAAAAGcGxheWVyAAAAAAATAAAAAQAAAAs=",
         "AAAAAAAAAAAAAAANX19jb25zdHJ1Y3RvcgAAAAAAAAEAAAAAAAAABXRlcm1zAAAAAAAH0AAAAAVUZXJtcwAAAAAAAAA=" ]),
       options
     )
   }
   public readonly fromJSON = {
     terms: this.txFromJSON<Terms>,
+        finish: this.txFromJSON<i128>,
         buy_pass: this.txFromJSON<null>,
-        cash_out: this.txFromJSON<i128>
+        cash_out: this.txFromJSON<i128>,
+        finish_old: this.txFromJSON<i128>
   }
 }

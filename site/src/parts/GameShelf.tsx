@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { readPayouts, type Game } from '../chain';
+import { popularity } from '../activity';
+import { readEvents, type Game } from '../chain';
 import { shelve, type Kind, type Sort } from '../shelf';
 import { GameCard } from './GameCard';
 import { Button, Chip } from './ui';
@@ -16,12 +17,8 @@ export function GameShelf({ games }: { games: Game[] }) {
   const [seconds, setSeconds] = useState(new Map<number, number>());
   useEffect(() => {
     // only the order depends on it, so without an answer the games stay in the order they were listed
-    readPayouts(true).then(rows => {
-      const sum = new Map<number, number>();
-      for (const r of rows) if (!r.from) sum.set(r.game, (sum.get(r.game) ?? 0) + r.seconds);
-      setSeconds(sum);
-    }, () => {});
-  }, []);
+    readEvents().then(events => setSeconds(popularity(events, games)), () => {});
+  }, [games]);
   const found = useMemo(() => shelve(games, { text, kind, sort }, seconds), [games, text, kind, sort, seconds]);
   return (
     <>

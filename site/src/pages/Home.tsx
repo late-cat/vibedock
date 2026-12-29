@@ -12,41 +12,44 @@ import { Card, LinkButton, Note } from '../parts/ui';
 import { usePlayer } from '../player';
 import { splitPass } from '../split';
 
+const STARTER = 'https://late-cat.github.io/vibedock/games/orbit-hop/';
+
 const STEPS = [
-  ['Get a pass', `It holds $${PASS_DOLLARS} and costs ${PASS_XLM} XLM. This is Stellar’s test network, so the XLM is free and there is no wallet to install.`],
-  ['Play anything', 'The clock runs only while you are really playing. Menus, pauses and idle tabs do not count.'],
-  ['Settle up', 'Your $5 is split between the games you played, by time. Each maker can take their share out as XLM right away.'],
+  ['Press Play', `Your first game opens a pass that holds $${PASS_DOLLARS}, or ${PASS_XLM} XLM. This is Stellar’s test network, so the XLM is free and there is no wallet to install.`],
+  ['Pay by the minute', 'Every game costs 10 cents a minute. The meter runs only while you really play. Menus, pauses and idle tabs are free.'],
+  ['Get the rest back', 'Press Finish. The makers are paid for your minutes, and what you did not use returns to you in the same transaction.'],
 ];
 
 const QUESTIONS = [
-  ['Can bots farm it?', 'They can only spend their own money. A pass never pays out more than was paid in, so sending it to your own game costs you the 5% fee.'],
-  ['Who measures the playtime?', 'This site does, with the player’s browser signing each session. The contract refuses more time than has really passed. It cannot prove that a person was at the keyboard, and lying about it only moves the liar’s own money.'],
-  ['What if a player never settles?', 'After 30 days anyone can settle the pass, so saved playtime still gets paid. A pass with no saved playtime goes back to whoever paid for it.'],
+  ['Can bots farm it?', 'They can only spend their own money. Playing your own game pays you your own money, less our 5%. It does not count towards the most played list either.'],
+  ['Who measures the playtime?', 'This site does, with the player’s browser signing each session. The contract refuses more time than has really passed. It cannot prove that a person was at the keyboard, and lying about it only spends the liar’s own money.'],
+  ['What if a player never presses Finish?', 'After 30 days anyone can close the pass. Saved playtime is paid, and the rest goes back to whoever paid for it.'],
   ['Can somebody else list my game?', 'Anyone can list a link, but your game can name you as its owner through the kit. This site then stops counting playtime for every other listing of it.'],
   ['What if a copy hides where it came from?', 'Whoever copies a game can also delete the line that names its maker. No website can prevent that. But listing it as a remix is one click, keeps most of the money, and puts both games on each other’s page.'],
   ['What can a listed game do to me?', 'It runs in a closed frame. It cannot reach your wallet or this page, send you to another address, or use your camera or microphone.'],
-  ['What does it cost a maker?', 'Listing is free and needs no approval. VibeDock keeps 5% of each settled pass.'],
+  ['What does it cost a maker?', 'Listing is free and needs no approval. VibeDock keeps 5% of what players pay.'],
 ];
 
 export function Home() {
   const { games, gamesError, pass, plays, reloadGames } = usePlayer();
   useEffect(() => { void reloadGames(); }, [reloadGames]);
   const shown = games?.filter(g => g.open && !g.hidden);
-  const first = shown?.[0]?.id ?? 1;
+  // a first game that opens at once: the others are large downloads
+  const first = (shown?.find(g => g.url === STARTER) ?? shown?.[0])?.id ?? 1;
   const remix = shown?.find(g => g.parent);
   return (
     <>
       <section className="relative pb-24 pt-10 lg:pt-14">
         <HeroArt />
         <h1 className="mx-auto max-w-5xl text-center text-[clamp(2.7rem,7.4vw,5.6rem)]">Your AI built the game. <br className="max-sm:hidden" />Now it can <span className="split-mark">get paid.</span></h1>
-        <p className="mx-auto mt-6 max-w-2xl text-center text-lg text-quiet text-balance">List it with one link. Players open every game with one $5 pass, and it is split between the ones they actually play.</p>
+        <p className="mx-auto mt-6 max-w-2xl text-center text-lg text-quiet text-balance">List it with one link. Players pay 10 cents a minute, only while they play, and get the rest of their money back.</p>
         <div className="mb-10 mt-7 flex flex-wrap justify-center gap-4">
           <LinkButton href="#/publish" arrow>Publish your game</LinkButton>
           <LinkButton href={`#/play/${first}`} look="plain">{pass ? 'Keep playing' : 'Play on test money'}</LinkButton>
         </div>
         <div className="relative"><Stage games={shown ?? null} /></div>
         {pass && plays.size > 0 && (
-          <Card className="mx-auto mt-10 max-w-2xl p-6"><p className="mb-3 font-heading font-bold">Your pass right now</p><SplitBar games={games} shares={splitPass(pass.paid, pass.feeBps, plays).shares} /></Card>
+          <Card className="mx-auto mt-10 max-w-2xl p-6"><p className="mb-3 font-heading font-bold">Your pass right now</p><SplitBar games={games} shares={splitPass(pass, plays).shares} /></Card>
         )}
       </section>
 
@@ -61,10 +64,10 @@ export function Home() {
         <section aria-labelledby="remix" className="mt-24 grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-2">
           <div>
             <h2 id="remix" className="text-4xl">Copies earn nothing. Remixes pay everyone.</h2>
-            <p className="mt-5 text-lg text-quiet">Any AI can copy a web game in a minute. Here the game itself names who made it, so a copy listed as new earns nothing. Publish it as a remix and it earns, and the contract sends the original its share of every pass, for good.</p>
+            <p className="mt-5 text-lg text-quiet">Any AI can copy a web game in a minute. Here the game itself names who made it, so a copy listed as new earns nothing. Publish it as a remix and it earns, and the contract sends the original its share of every minute, for good.</p>
             <LinkButton href={`#/remix/${remix.parent!.game}`} look="plain" className="mt-7">Remix a game</LinkButton>
           </div>
-          <div><Lineage game={remix} games={games!} /><p className="mt-3 text-sm text-quiet">Two real games on this site, if one player spends a whole $5 pass on the remix.</p></div>
+          <div><Lineage game={remix} games={games!} /><p className="mt-3 text-sm text-quiet">Two real games on this site, if one player plays the remix for 50 minutes.</p></div>
         </section>
       )}
 
