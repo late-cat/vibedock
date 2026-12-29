@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { explain, isAddress, type Game, type Payout } from '../src/chain';
-import { clipUrl, coverUrl, dollars, duration, safeUrl } from '../src/format';
+import { clipUrl, coverUrl, dollars, duration, repoOf, safeUrl } from '../src/format';
 import { claimOf, readKit } from '../src/kit';
-import { gameStats, payoutsCsv } from '../src/stats';
+import { readFileSync } from 'node:fs';
+import { listingFrom } from '../src/github';
+import { ancestors, canRemix, payLine } from '../src/lineage';
+import { shelve, type Kind, type Sort } from '../src/shelf';
+import { gameStats, makerStats, payoutsCsv, totals } from '../src/stats';
 import { splitPass } from '../src/split';
 import { Keypair } from '@stellar/stellar-sdk';
 import { provesAddress, walletError, WalletError } from '../src/wallets';
@@ -73,11 +77,76 @@ test('a game that names its owner cannot be claimed by another listing', () => {
 });
 
 test('a maker sees real totals and gets a spreadsheet that runs no formulas', () => {
-  const game = { id: 1, title: '=SUM(1,2)', owner: 'A', splits: [{ to: 'A', bps: 7_000 }, { to: 'B', bps: 3_000 }] } as Game;
+  const game = { id: 1, title: '=SUM(1,2)', owner: 'A', parent: null, splits: [{ to: 'A', bps: 7_000 }, { to: 'B', bps: 3_000 }] } as Game;
   const row = (player: string): Payout => ({ game: 1, player, seconds: 60, amount: 47_500_000n, tx: 'abc', at: '2026-12-29T00:00:00Z' });
   const rows = [row('P'), row('P'), row('Q'), { ...row('Q'), game: 2 }];
-  assert.deepEqual(gameStats(rows, 1), { passes: 3, players: 2, seconds: 180, earned: 142_500_000n });
+  assert.deepEqual(gameStats(rows, 1), { passes: 3, players: 2, seconds: 180, fromPlay: 142_500_000n, royalties: 0n, paidUp: 0n, earned: 142_500_000n });
   const lines = payoutsCsv(rows, [game], 'B').trim().split('\r\n');
   assert.equal(lines.length, 4);
-  assert.equal(lines[1], `2026-12-29T00:00:00Z,"'=SUM(1,2)",60,4.7500000,30,1.4250000,P,abc`);
+  assert.equal(lines[1], `2026-12-29T00:00:00Z,"'=SUM(1,2)",play,60,4.7500000,30,1.4250000,P,abc`);
+});
+
+const made = (id: number, parent: Game['parent'], royaltyBps = 1_000) => ({ id, title: `Game ${id}`, owner: `G${id}`, open: true, hidden: false, parent, royaltyBps, splits: [{ to: `G${id}`, bps: 10_000 }] }) as unknown as Game;
+
+test('a remix pays its whole line exactly as the contract does', () => {
+  const games = [made(1, null, 2_000), made(2, { game: 1, bps: 2_000 }, 5_000), made(3, { game: 2, bps: 5_000 })];
+  // the same numbers as a_remix_pays_its_whole_line in the contract's tests
+  assert.deepEqual(payLine(games[2], 47_500_000n, games), [{ game: 3, keeps: 23_750_000n }, { game: 2, keeps: 19_000_000n }, { game: 1, keeps: 4_750_000n }]);
+  assert.deepEqual(payLine(games[0], 5n, games), [{ game: 1, keeps: 5n }]);
+  assert.deepEqual(ancestors(games[2], games).map(g => g.id), [2, 1]);
+  assert.deepEqual(games.map(g => canRemix(g, games)), [true, true, false]);
+});
+
+test('a copy earns nothing as a new game, and earns as a remix', () => {
+  const kit = readKit({ source: 'playsplit-kit', playing: true, owner: 'GMAKER' });
+  assert.equal(claimOf('GCOPIER', kit), 'taken');
+  assert.equal(claimOf('GCOPIER', kit, ['GMAKER']), 'remix');
+  assert.equal(claimOf('GCOPIER', kit, ['GOTHER']), 'taken');
+});
+
+test('royalties are counted once on each side', () => {
+  const games = [made(1, null), made(2, { game: 1, bps: 2_000 })];
+  const base = { tx: 't', at: '2026-12-29T00:00:00Z' };
+  const rows: Payout[] = [{ ...base, game: 2, player: 'P', seconds: 9, amount: 47_500_000n }, { ...base, game: 1, from: 2, player: '', seconds: 0, amount: 9_500_000n }];
+  assert.equal(gameStats(rows, 1).earned, 9_500_000n);
+  assert.equal(gameStats(rows, 2).earned, 38_000_000n);
+  assert.deepEqual(totals(rows), { passes: 1, players: 1, seconds: 9, paid: 47_500_000n, royalties: 9_500_000n });
+  assert.match(payoutsCsv(rows, games, 'G2'), /Game 2,royalty paid,0,-0.95,100,-0.95,/);
+});
+
+test('a listing can start from a GitHub repository', () => {
+  assert.equal(repoOf('https://github.com/late-cat/playsplit/tree/main'), 'late-cat/playsplit');
+  assert.equal(repoOf('github.com/a/b.git'), 'a/b');
+  assert.equal(repoOf('https://evil.com/github.com/a/b'), null);
+  const repo = { name: 'orbit-hop', description: null, homepage: '', has_pages: true, html_url: 'https://github.com/Me/orbit-hop', owner: { login: 'Me' } };
+  assert.deepEqual(listingFrom(repo), { title: 'Orbit hop', about: '', url: 'https://me.github.io/orbit-hop/', source: 'https://github.com/Me/orbit-hop' });
+});
+
+test('the example games ship the same kit as the site', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  assert.equal(read('../../docs/games/kit.js'), read('../public/kit.js'));
+});
+
+test('a shelf of many games can be searched, filtered and ordered', () => {
+  const make = (id: number, title: string, more: Partial<Game> = {}) => ({ id, title, about: '', owner: `G${id}`, royaltyBps: 0, parent: null, ...more }) as Game;
+  const games = [make(1, 'Sky Race'), make(2, 'Moon Race', { royaltyBps: 500 }), make(3, 'Night Chess', { parent: { game: 2, bps: 500 } })];
+  const ids = (text: string, kind: Kind, sort: Sort) => shelve(games, { text, kind, sort }, new Map([[3, 90], [2, 10]])).map(g => g.id);
+  assert.deepEqual(ids('', 'all', 'played'), [3, 2, 1]);
+  assert.deepEqual(ids('', 'all', 'new'), [3, 2, 1]);
+  assert.deepEqual(ids('race  MOON', 'all', 'new'), [2]);
+  assert.deepEqual(ids('', 'open', 'played'), [2]);
+  assert.deepEqual(ids('', 'remixes', 'played'), [3]);
+  assert.deepEqual(ids('zebra', 'all', 'played'), []);
+});
+
+test('a maker sees their own part of all their games, day by day', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z');
+  const game = (id: number, bps: number) => ({ id, splits: [{ to: 'ME', bps }, { to: 'YOU', bps: 10_000 - bps }] }) as Game;
+  const paid = (game: number, amount: bigint, at: string, more: Partial<Payout> = {}): Payout => ({ game, player: 'P', seconds: 10, amount, tx: 't', at, ...more });
+  const rows = [paid(1, 1_000n, '2026-12-29T01:00:00Z'), paid(2, 1_000n, '2026-12-28T01:00:00Z', { player: 'Q' }), paid(1, 200n, '2026-12-28T01:00:00Z', { from: 2, player: '', seconds: 0 })];
+  const s = makerStats(rows, [game(1, 5_000), game(2, 10_000)], 'ME', now);
+  // half of game 1, all of game 2, and the royalty moves 200 from the second to the first
+  assert.equal(s.total, 500n + 1_000n - 200n + 100n);
+  assert.deepEqual(s.days.slice(-2).map(d => d.amount), [900n, 500n]);
+  assert.deepEqual([s.players, s.seconds, s.days.length], [2, 20, 7]);
 });

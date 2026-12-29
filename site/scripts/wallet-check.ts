@@ -16,9 +16,9 @@ const wallet = Account.fromWallet({
 } as unknown as Wallet, key.publicKey());
 const browser = Account.create();
 // its own game, so this can run beside chain-check.ts without touching the makers counted there
-await browser.publish({ title: 'Wallet check', url: 'https://example.com/', about: 'Made by the automated check.', cover: '', splits: [{ to: browser.address, bps: 10_000 }] });
+await browser.publish({ title: 'Wallet check', url: 'https://example.com/', about: 'Made by the automated check.', cover: '', source: '', royaltyBps: 0, splits: [{ to: browser.address, bps: 10_000 }] });
 const mine = (await listGames()).findLast(g => g.owner === browser.address)!;
-say('a wallet paid for a pass', await Account.startFreePass(wallet, browser));
+say('a wallet paid for a pass', await Account.buyPass(wallet, browser));
 await pause(9);
 say('the browser key logged play', await browser.logPlay(mine.id, 2));
 say('and settled', await browser.settle());
