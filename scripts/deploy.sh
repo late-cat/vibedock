@@ -33,3 +33,4 @@ else
 fi
 mkdir -p site/src
 printf '{\n  "network": "testnet",\n  "app": "%s",\n  "till": "%s",\n  "token": "%s",\n  "asset": "%s",\n  "admin": "%s",\n  "passXlm": %s,\n  "perMinute": %s\n}\n' "$app" "$till" "$token" "$asset" "$admin" "$((PRICE * XLM_PER_DOLLAR / 10000000))" "$PER_MINUTE" | tee site/src/deployment.json
+scripts/covers.sh
