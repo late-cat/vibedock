@@ -135,7 +135,7 @@ back, and what is still on the way from passes nobody has finished yet.
 | **Your books** | Every payout with its proof, by game, with a CSV. All read from contract events |
 | **Safe framing** | Games run in a sandbox without the wallet, the page, the camera, the microphone or payments, under a strict [security policy](site/vercel.json) |
 
-<div align="center"><img src="docs/media/phone.jpg" width="780" alt="The home, remix and dashboard pages on a phone" /></div>
+<div align="center"><img src="docs/media/phone.jpg" width="780" alt="The home, publishing and dashboard pages on a phone" /></div>
 
 ## How to run
 
