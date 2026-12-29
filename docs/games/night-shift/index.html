@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Orbit Hop: Night Shift</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #17142b; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+<canvas aria-label="Night Shift. Press space, or tap, to leap to the next planet."></canvas>
+<script src="../kit.js"></script>
+<script>
+// Night Shift, a remix of ../orbit-hop by Bapi Mondal. MIT licence. The planets drift, the ship is quicker, the sun is down.
+// The kit below still names the original's owner. Playsplit accepts that because the listing pays the original.
+const RULES = {
+  title: 'Night Shift', hint: 'Same leap, but now the planets drift.',
+  paper: '#17142b', ink: '#e9e5ff', planets: ['#4c3fb5', '#a63f7c', '#2b7a78', '#b8623c'],
+  flight: 430, spin: 3, faster: 0.08, drift: 46,
+};
+const canvas = document.querySelector('canvas'), g = canvas.getContext('2d');
+const best = { get: () => { try { return +localStorage.nightBest || 0; } catch { return 0; } }, set: n => { try { localStorage.nightBest = n; } catch { /* storage may be off */ } } };
+const game = { state: 'menu', score: 0 };
+let planets, ship, camera, time = 0, dust = [];
+
+function next(from) {
+  const x = Math.max(-130, Math.min(130, from.x + (Math.random() * 2 - 1) * 120));
+  const y = from.y - 165 - Math.random() * 40;
+  return { home: x, x, y, r: 20 + Math.random() * 14, n: from.n + 1, phase: Math.random() * 6 };
+}
+function reset() {
+  planets = [{ home: 0, x: 0, y: 0, r: 30, n: 0, phase: 0 }];
+  while (planets.length < 7) planets.push(next(planets.at(-1)));
+  ship = { on: planets[0], angle: 0, turn: 1, x: 0, y: 0, vx: 0, vy: 0 };
+  camera = -150; game.score = 0; dust = [];
+}
+function press() {
+  if (game.state !== 'playing') { reset(); game.state = 'playing'; return; }
+  if (!ship.on) return;
+  // leave along the orbit, the way a stone leaves a sling
+  ship.vx = -Math.sin(ship.angle) * ship.turn * RULES.flight;
+  ship.vy = Math.cos(ship.angle) * ship.turn * RULES.flight;
+  ship.on = null;
+}
+addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); press(); } });
+addEventListener('pointerdown', press);
+
+function step(dt) {
+  time += dt;
+  for (const p of planets) p.x = p.home + Math.sin(time * 1.3 + p.phase) * RULES.drift * Math.min(1, p.n);
+  if (ship.on) {
+    ship.angle += ship.turn * (RULES.spin + game.score * RULES.faster) * dt;
+    ship.x = ship.on.x + Math.cos(ship.angle) * (ship.on.r + 16);
+    ship.y = ship.on.y + Math.sin(ship.angle) * (ship.on.r + 16);
+  } else {
+    ship.x += ship.vx * dt; ship.y += ship.vy * dt;
+    dust.push({ x: ship.x, y: ship.y, life: 1 });
+    for (const p of planets) {
+      const dx = ship.x - p.x, dy = ship.y - p.y;
+      // it can only be caught while coming closer, so it never sticks to the planet it just left
+      if (Math.hypot(dx, dy) > p.r + 18 || dx * ship.vx + dy * ship.vy > 0) continue;
+      ship.on = p; ship.angle = Math.atan2(dy, dx);
+      ship.turn = dx * ship.vy - dy * ship.vx > 0 ? 1 : -1;
+      game.score = Math.max(game.score, p.n);
+      while (planets.at(-1).n < p.n + 6) planets.push(next(planets.at(-1)));
+      planets = planets.filter(q => q.n >= p.n - 2);
+      break;
+    }
+    if (Math.abs(ship.x) > 330 || ship.y < camera - 420 || ship.y > camera + 420) {
+      game.state = 'over';
+      if (game.score > best.get()) best.set(game.score);
+    }
+  }
+  const target = (ship.on ?? ship).y - 130;
+  camera += (Math.min(camera, target) - camera) * Math.min(1, dt * 5);
+  dust = dust.filter(d => (d.life -= dt * 2) > 0);
+}
+function disc(x, y, r, fill) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); }
+function text(s, y, size, weight = 800) { g.font = `${weight} ${size}px system-ui, sans-serif`; g.fillText(s, 0, y); }
+function draw() {
+  const d = devicePixelRatio || 1, w = innerWidth, h = innerHeight, k = Math.min(w / 440, h / 640) * d;
+  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = RULES.paper; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.setTransform(k, 0, 0, k, canvas.width / 2, canvas.height / 2);
+  g.fillStyle = RULES.ink; g.globalAlpha = 0.16;
+  for (let i = 0; i < 90; i++) { const y = ((i * 97 - camera * 0.4) % 700 + 700) % 700 - 350; g.fillRect((i * 211) % 1500 - 750, y, 3, 3); }
+  g.globalAlpha = 1;
+  g.save(); g.translate(0, -camera); g.lineWidth = 3.5; g.strokeStyle = RULES.ink;
+  for (const p of planets) {
+    disc(p.x + 4, p.y + 5, p.r, RULES.ink); disc(p.x, p.y, p.r, RULES.planets[p.n % RULES.planets.length]); g.stroke();
+    g.setLineDash([3, 9]); g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, p.r + 16, 0, 7); g.stroke(); g.setLineDash([]); g.lineWidth = 3.5;
+  }
+  for (const p of dust) { g.globalAlpha = p.life; disc(p.x, p.y, 5 * p.life, RULES.planets[1]); } g.globalAlpha = 1;
+  disc(ship.x, ship.y, 8, RULES.ink); disc(ship.x, ship.y, 4.5, RULES.paper);
+  g.restore();
+  g.fillStyle = RULES.ink; g.textAlign = 'center';
+  if (game.state === 'playing') { g.strokeStyle = RULES.paper; g.lineWidth = 14; g.lineJoin = 'round'; g.font = '800 48px system-ui, sans-serif'; g.strokeText(String(game.score), 0, -255); text(String(game.score), -255, 48); }
+  else {
+    g.globalAlpha = 0.9; g.fillStyle = RULES.paper; g.fillRect(-1500, -90, 3000, 180); g.globalAlpha = 1; g.fillStyle = RULES.ink;
+    text(game.state === 'menu' ? RULES.title : `${game.score} ${game.score === 1 ? 'hop' : 'hops'}`, -12, 46);
+    text(game.state === 'menu' ? RULES.hint : `Best ${best.get()}. Press to go again.`, 34, 17, 600);
+  }
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.03, (now - last) / 1000); last = now;
+  if (game.state !== 'over') step(dt);
+  draw(); requestAnimationFrame(frame);
+}
+reset(); requestAnimationFrame(frame);
+window.Playsplit?.init({ owner: 'GAD5IUU4QR2JX5CIK7GUEQEPIXTQ43PS3RMPD5NSCVICUQ2ZCE6UUV32', isPlaying: () => game.state === 'playing' });
+</script>
+</html>
