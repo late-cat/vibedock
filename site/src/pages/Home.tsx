@@ -19,6 +19,8 @@ const QUESTIONS = [
   ['Can bots farm it?', 'They can only spend their own money. A pass never pays out more than was paid in, so sending it to your own game costs you the 5% fee.'],
   ['Who measures the playtime?', 'This site does, with the player’s browser signing each session. The contract refuses more time than has really passed. It cannot prove that a person was at the keyboard, and lying about it only moves the liar’s own money.'],
   ['What if a player never settles?', 'After 30 days anyone can settle the pass, so saved playtime still gets paid. A pass with no saved playtime goes back to whoever paid for it.'],
+  ['Can somebody else list my game?', 'Anyone can list a link, but your game can name you as its owner through the kit. This site then stops counting playtime for every other listing of it.'],
+  ['What can a listed game do to me?', 'It runs in a closed frame. It cannot reach your wallet or this page, send you to another address, or use your camera or microphone.'],
   ['What does it cost a maker?', 'Listing is free and needs no approval. Playsplit keeps 5% of each settled pass.'],
 ];
 
@@ -29,11 +31,11 @@ export function Home() {
   return (
     <>
       <section className="pb-24 pt-10 lg:pt-14">
-        <h1 className="mx-auto max-w-5xl text-center text-[clamp(2.7rem,7.4vw,5.6rem)]">Your pass pays <br className="max-sm:hidden" />the games <span className="split-mark">you play.</span></h1>
-        <p className="mx-auto mt-6 max-w-2xl text-center text-lg text-quiet text-balance">One $5 pass opens every game. When you are done, it is split between the ones you actually played.</p>
+        <h1 className="mx-auto max-w-5xl text-center text-[clamp(2.7rem,7.4vw,5.6rem)]">Your AI built the game. <br className="max-sm:hidden" />Now it can <span className="split-mark">get paid.</span></h1>
+        <p className="mx-auto mt-6 max-w-2xl text-center text-lg text-quiet text-balance">List it with one link. Players open every game with one $5 pass, and it is split between the ones they actually play.</p>
         <div className="mb-10 mt-7 flex flex-wrap justify-center gap-4">
-          <LinkButton href={`#/play/${first}`} arrow>{pass ? 'Keep playing' : 'Play with a free pass'}</LinkButton>
-          <LinkButton href="#/publish" look="plain">Publish your game</LinkButton>
+          <LinkButton href="#/publish" arrow>Publish your game</LinkButton>
+          <LinkButton href={`#/play/${first}`} look="plain">{pass ? 'Keep playing' : 'Play with a free pass'}</LinkButton>
         </div>
         <Stage games={shown ?? null} />
         {pass && plays.size > 0 && (
@@ -62,7 +64,7 @@ export function Home() {
 
       <section aria-labelledby="makers" className="mt-24 grid gap-10 rounded-[2rem] border-2 border-ink bg-ink p-7 text-white md:p-12 lg:grid-cols-2">
         <div>
-          <h2 id="makers" className="text-4xl">Your AI built the game. Now it can get paid.</h2>
+          <h2 id="makers" className="text-4xl">One prompt away from payday.</h2>
           <p className="mt-5 text-lg text-slate-300">Give your coding agent one line. It adds the kit to your game and fills in the listing. You check it and press Publish; the agent never touches a key.</p>
           <LinkButton href="#/publish" look="plain" className="mt-7">Or fill it in yourself</LinkButton>
         </div>
