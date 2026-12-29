@@ -1,9 +1,9 @@
 // The wallets a player can connect. Each library is loaded only when its wallet is used.
 import { Keypair, Networks } from '@stellar/stellar-sdk';
 
-export type WalletId = 'freighter' | 'xbull' | 'albedo';
+export type WalletId = 'passkey' | 'freighter' | 'xbull' | 'albedo';
 export type Wallet = {
-  id: WalletId; name: string; about: string; site: string;
+  id: Exclude<WalletId, 'passkey'>; name: string; about: string; site: string;
   installed(): Promise<boolean>;
   connect(): Promise<string>;
   sign(xdr: string, address: string): Promise<string>;
@@ -102,3 +102,7 @@ export function provesAddress(message: string, signature: string, address: strin
 
 export const WALLETS: Wallet[] = [freighter, xbull, albedo];
 export const walletById = (id: string | null) => WALLETS.find(w => w.id === id);
+/** Not a wallet from somewhere else: this site makes the account. See `passkey.ts`. */
+export const PASSKEY = 'Passkey';
+/** Browsers keep passkeys for named sites only, and only on secure ones. */
+export const canPasskey = () => 'PublicKeyCredential' in window && isSecureContext && !/^[\d.]+$/.test(location.hostname);

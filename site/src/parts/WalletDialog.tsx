@@ -1,15 +1,16 @@
-import { ChevronRight, ExternalLink, Loader2, X } from 'lucide-react';
+import { ChevronRight, ExternalLink, Fingerprint, Loader2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { usePlayer } from '../player';
-import { WALLETS, type WalletId } from '../wallets';
+import { canPasskey, WALLETS, type WalletId } from '../wallets';
 import { Note } from './ui';
 
-const TONE: Record<WalletId, string> = { freighter: '#8b5cf6', xbull: '#fbbf24', albedo: '#60a5fa' };
+const TONE: Record<WalletId, string> = { passkey: '#34d399', freighter: '#8b5cf6', xbull: '#fbbf24', albedo: '#60a5fa' };
+const ROW = 'flex w-full items-center gap-4 rounded-2xl border-2 border-ink bg-white p-3 text-left transition-colors hover:bg-amber disabled:hover:bg-white';
 type Step = { id: WalletId; at: 'address' | 'message' } | null;
 
 /** The card that lists the wallets. Pick one, approve it in the wallet, and the card closes. */
 export function WalletDialog() {
-  const { connectWallet, chooseWallet } = usePlayer();
+  const { connectWallet, connectPasskey, chooseWallet } = usePlayer();
   const ref = useRef<HTMLDialogElement>(null);
   const open = useRef(true);
   const [installed, setInstalled] = useState<Partial<Record<WalletId, boolean>>>({});
@@ -20,13 +21,14 @@ export function WalletDialog() {
     if (!ref.current?.open) ref.current?.showModal();
     ref.current?.querySelector('h2')?.focus();
     for (const w of WALLETS) w.installed().catch(() => false).then(ok => setInstalled(s => ({ ...s, [w.id]: ok })));
+    void import('../passkey'); // ready before the click, because some browsers open the passkey window only right after one
     return () => { open.current = false; };
   }, []);
 
-  const pick = async (id: WalletId) => {
+  const pick = async (id: WalletId, elsewhere = false) => {
     setStep({ id, at: 'address' }); setError(null);
     try {
-      await connectWallet(id, () => setStep({ id, at: 'message' }));
+      await (id === 'passkey' ? connectPasskey(elsewhere) : connectWallet(id, () => setStep({ id, at: 'message' })));
       chooseWallet(false);
     } catch (e) { if (open.current) { setError((e as Error).message); setStep(null); } }
   };
@@ -38,13 +40,20 @@ export function WalletDialog() {
           <h2 id="wallet-title" tabIndex={-1} className="text-2xl outline-none">Connect a wallet</h2>
           <button type="button" aria-label="Close" onClick={() => ref.current?.close()} className="-mr-2 ml-auto grid size-11 place-items-center rounded-full hover:bg-amber"><X size={20} aria-hidden /></button>
         </div>
-        <p className="mt-1 text-sm text-quiet">Set it to Test Net first.</p>
-        <ul className="mt-5 grid gap-3">
+        {canPasskey() && <>
+          <button type="button" disabled={!!step} onClick={() => pick('passkey')} className={`mt-5 ${ROW} ${step && step.id !== 'passkey' ? 'opacity-50' : ''}`}>
+            <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink" style={{ background: TONE.passkey }}><Fingerprint size={22} /></span>
+            <span className="min-w-0 grow"><b className="block font-heading text-lg leading-tight">Passkey</b><span className="text-sm text-quiet" role={step?.id === 'passkey' ? 'status' : undefined}>{step?.id === 'passkey' ? 'Approve it on this device. Then it takes about 10 seconds' : 'Your fingerprint, face or screen lock. Nothing to install'}</span></span>
+            {step?.id === 'passkey' ? <Loader2 size={20} className="shrink-0 animate-spin" aria-hidden /> : <ChevronRight size={20} className="shrink-0" aria-hidden />}
+          </button>
+          <button type="button" disabled={!!step} onClick={() => pick('passkey', true)} className="mt-1 min-h-11 text-sm font-semibold text-violet-deep disabled:opacity-50">I made my passkey on another device</button>
+        </>}
+        <p className="mt-3 text-sm text-quiet">Or use a Stellar wallet, set to Test Net.</p>
+        <ul className="mt-3 grid gap-3">
           {WALLETS.map(w => {
             const busy = step?.id === w.id;
             const missing = installed[w.id] === false;
             const about = busy ? (step.at === 'address' ? `Approve VibeDock in ${w.name}` : `Now sign the message in ${w.name}`) : missing ? 'Not installed in this browser' : w.about;
-            const row = 'flex w-full items-center gap-4 rounded-2xl border-2 border-ink bg-white p-3 text-left transition-colors hover:bg-amber disabled:hover:bg-white';
             const inside = (
               <>
                 <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink font-heading text-lg font-extrabold" style={{ background: TONE[w.id] }}>{w.name[0].toUpperCase()}</span>
@@ -52,11 +61,11 @@ export function WalletDialog() {
                 {busy ? <Loader2 size={20} className="shrink-0 animate-spin" aria-hidden /> : missing ? <span className="flex shrink-0 items-center gap-1 text-sm font-semibold">Install<ExternalLink size={16} aria-hidden /></span> : <ChevronRight size={20} className="shrink-0" aria-hidden />}
               </>
             );
-            return <li key={w.id}>{missing ? <a href={w.site} target="_blank" rel="noreferrer" className={row}>{inside}</a> : <button type="button" disabled={!!step} onClick={() => pick(w.id)} className={`${row} ${step && !busy ? 'opacity-50' : ''}`}>{inside}</button>}</li>;
+            return <li key={w.id}>{missing ? <a href={w.site} target="_blank" rel="noreferrer" className={ROW}>{inside}</a> : <button type="button" disabled={!!step} onClick={() => pick(w.id)} className={`${ROW} ${step && !busy ? 'opacity-50' : ''}`}>{inside}</button>}</li>;
           })}
         </ul>
         {error && <div className="mt-4"><Note>{error}</Note></div>}
-        <p className="mt-5 text-sm text-quiet">No wallet? You can still play. This browser makes a test account for you.</p>
+        <p className="mt-5 text-sm text-quiet">Every game is paid from your wallet, by the minute. On Test Net the XLM is free.</p>
       </div>
     </dialog>
   );

@@ -6,6 +6,7 @@ import { claimOf, useKit } from '../kit';
 import { CopyButton } from './CopyButton';
 import { GameFrame } from './GameFrame';
 import { Button } from './ui';
+import { PASSKEY } from '../wallets';
 
 /** The kit speaks as the page starts to load, so a game that has said nothing by now is not going to. */
 const PATIENCE_MS = 15_000;
@@ -44,21 +45,21 @@ export function TestRun({ url, owner, onNamed }: { url: string | null; owner?: s
       <p className="mt-2 text-sm text-quiet">Anybody can paste a link to your game. Only you can put a line inside it. That line carries your address, so the money can only come to you.</p>
       <ol className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5">
         <Step n={1} title="Copy your line">
-          {wallet ? <p className="mt-1 text-sm text-quiet">It carries the address of your {walletName} wallet, <b className="text-ink">{short(wallet.address)}</b>.</p> : (
+          {wallet ? <p className="mt-1 text-sm text-quiet">It carries the address of your {walletName === PASSKEY ? 'passkey account' : `${walletName} wallet`}, <b className="text-ink">{short(wallet.address)}</b>.</p> : (
             <div className="mt-2 rounded-2xl border-2 border-ink bg-amber p-3 text-sm">
-              <p><b>Connect your wallet first.</b> Right now this line carries a test account that lives only in this browser. Clear the browser, and what your game earned is gone.</p>
+              <p><b>Connect your wallet first.</b> The line carries its address, so that what your game earns goes there.</p>
               <Button type="button" look="plain" className="mt-3 h-11! px-5!" onClick={() => chooseWallet(true)}>Connect wallet</Button>
             </div>
           )}
-          <pre className="mt-2 whitespace-pre-wrap rounded-2xl bg-ink p-3 text-xs text-white [overflow-wrap:anywhere]" tabIndex={0}>{snippet}</pre>
-          <CopyButton text={snippet} className="mt-1 inline-flex min-h-11 items-center gap-2 font-semibold text-violet-deep">{wallet ? 'Copy the line' : 'Copy it with the test account'}</CopyButton>
+          {wallet && <><pre className="mt-2 whitespace-pre-wrap rounded-2xl bg-ink p-3 text-xs text-white [overflow-wrap:anywhere]" tabIndex={0}>{snippet}</pre>
+          <CopyButton text={snippet} className="mt-1 inline-flex min-h-11 items-center gap-2 font-semibold text-violet-deep">Copy the line</CopyButton></>}
         </Step>
         <Step n={2} title="Paste it into your game">
           <p className="mt-1 text-sm text-quiet">Open your game’s <code>index.html</code>, paste it right under <code>{'<title>'}</code>, and put the game online again the way you always do. Nothing else changes.</p>
         </Step>
         <Step n={3} title="Check it" done={checked}>
           <p className="mt-1 text-sm text-quiet">{url ? 'We open your game here and look for the line. It costs nothing and publishes nothing.' : 'Fill in the game link first. Then we open your game here and look for the line.'}</p>
-          <Button type="button" look="plain" className="mt-3 h-11! px-5!" disabled={!url || !!wrong} onClick={() => setRunning(running ? null : url)}>{running ? 'Stop' : 'Check my game'}</Button>
+          <Button type="button" look="plain" className="mt-3 h-11! px-5!" disabled={!url || !!wrong || !wallet} onClick={() => setRunning(running ? null : url)}>{running ? 'Stop' : 'Check my game'}</Button>
           {wrong && <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{wrong}</p>}
         </Step>
       </ol>

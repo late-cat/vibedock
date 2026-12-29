@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Account, explain, listGames, readPass, type Game, type Pass } from './chain';
-import { signIn, walletById, walletError, type WalletId } from './wallets';
+import { PASSKEY, signIn, walletById, walletError, type WalletId } from './wallets';
 import { lengthOf, splitPass, type Share } from './split';
 
 const KEY = 'vibedock.key';
@@ -16,15 +16,15 @@ type Busy = null | 'opening' | 'saving' | 'settling';
 
 type PlayerState = {
   games: Game[] | null; gamesError: string | null; reloadGames(): Promise<void>;
-  /** The key in this browser. It signs playtime. */
+  /** The key in this browser. It signs playtime, and never pays: that takes a wallet. */
   account: Account | null; importSecret(secret: string): void;
-  /** A connected wallet, if there is one. */
+  /** Whoever pays for passes, owns games and earns: a connected wallet or a passkey's account. */
   wallet: Account | null; walletName: string | null;
-  connectWallet(id: WalletId, onAddress?: () => void): Promise<void>; disconnectWallet(): void;
+  connectWallet(id: Exclude<WalletId, 'passkey'>, onAddress?: () => void): Promise<void>;
+  /** Open this browser's passkey account, or make one. `elsewhere`: its passkey was made on another device. */
+  connectPasskey(elsewhere?: boolean): Promise<void>; disconnectWallet(): void;
   /** The card that lists the wallets. */
   choosingWallet: boolean; chooseWallet(open: boolean): void;
-  /** Whoever pays for passes, owns games and earns: the wallet if connected, else the browser key. */
-  owner: Account | null; useOwner(): Account;
   /** The key kept in this browser, made when it is first needed. */
   useAccount(): Account;
   pass: Pass | null; busy: Busy; error: string | null; clearError(): void;
@@ -46,8 +46,9 @@ function savedAccount(): Account | null {
   const secret = store.get(KEY);
   try { return secret ? Account.fromSecret(secret) : null; } catch { return null; }
 }
-function savedWallet(): Account | null {
+function savedWallet(fees: () => Account): Account | null {
   const [id = null, address] = store.get(WALLET)?.split(' ') ?? [];
+  if (id === 'passkey' && address) return Account.fromPasskey(address, fees);
   const wallet = walletById(id);
   return wallet && address ? Account.fromWallet(wallet, address) : null;
 }
@@ -58,11 +59,16 @@ function savedPending(): Map<number, number> {
 const message = (e: unknown) => (e instanceof Error && e.cause ? e.message : explain(e));
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
+  const keyRef = useRef<() => Account>(() => { throw new Error('Not ready yet.'); });
   const [games, setGames] = useState<Game[] | null>(null);
   const [gamesError, setGamesError] = useState<string | null>(null);
   const [account, setAccount] = useState(savedAccount);
-  const [wallet, setWallet] = useState(savedWallet);
-  const [walletName, setWalletName] = useState(() => walletById(store.get(WALLET)?.split(' ')[0] ?? null)?.name ?? null);
+  // a passkey's account leaves the network fees to the key in this browser, whichever that is by then
+  const [wallet, setWallet] = useState(() => savedWallet(() => keyRef.current()));
+  const [walletName, setWalletName] = useState(() => {
+    const id = store.get(WALLET)?.split(' ')[0] ?? null;
+    return id === 'passkey' ? PASSKEY : walletById(id)?.name ?? null;
+  });
   const [choosingWallet, chooseWallet] = useState(false);
   const [pass, setPass] = useState<Pass | null>(null);
   const [pending, setPending] = useState(savedPending);
@@ -106,7 +112,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return now.current.account!;
   }, [putAccount]);
 
-  const useOwner = useCallback(() => now.current.wallet ?? useAccount(), [useAccount]);
+  keyRef.current = useAccount;
 
   const connectWallet = useCallback(async (id: WalletId, onAddress?: () => void) => {
     const w = walletById(id)!;
@@ -116,6 +122,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       await signIn(w, address);
       store.set(WALLET, `${id} ${address}`);
       putWallet(Account.fromWallet(w, address)); setWalletName(w.name);
+    } catch (e) { throw walletError(e); }
+  }, [putWallet]);
+  const connectPasskey = useCallback(async (elsewhere = false) => {
+    try {
+      const w = await Account.openPasskey(() => keyRef.current(), elsewhere);
+      store.set(WALLET, `passkey ${w.address}`);
+      putWallet(w); setWalletName(PASSKEY);
     } catch (e) { throw walletError(e); }
   }, [putWallet]);
   const disconnectWallet = useCallback(() => { store.drop(WALLET); putWallet(null); setWalletName(null); }, [putWallet]);
@@ -155,10 +168,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [putPass, putPending]);
 
   const openPass = useCallback(async () => {
+    const payer = now.current.wallet;
+    if (!payer) return chooseWallet(true);
     await run('opening', async () => {
       const me = useAccount();
       let p = now.current.pass ?? await readPass(me.address);
-      if (!p) { putPending(new Map()); await Account.buyPass(now.current.wallet ?? me, me); p = await readPass(me.address); }
+      if (!p) { putPending(new Map()); await Account.buyPass(payer, me); p = await readPass(me.address); }
       putPass(p);
     });
   }, [run, useAccount, putPass, putPending]);
@@ -193,7 +208,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [pass, pending]);
 
   const value: PlayerState = {
-    games, gamesError, reloadGames, account, wallet, walletName, connectWallet, disconnectWallet, choosingWallet, chooseWallet, owner: wallet ?? account, useOwner, useAccount, pass, busy, error, plays, openPass, addPlay, save, settle,
+    games, gamesError, reloadGames, account, wallet, walletName, connectWallet, connectPasskey, disconnectWallet, choosingWallet, chooseWallet, useAccount, pass, busy, error, plays, openPass, addPlay, save, settle,
     clearError: () => setError(null),
     importSecret: secret => putAccount(Account.fromSecret(secret.trim())),
   };

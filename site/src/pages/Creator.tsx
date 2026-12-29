@@ -33,7 +33,7 @@ export function Creator() {
   // work done before connecting a wallet stays with the browser's own account, so it can still be reached
   const hasOlder = !!wallet && !!browserKey && (keyEarned > 0n || !!games?.some(g => partOf(g, browserKey.address)));
   const older = viewKey && hasOlder;
-  const account = older ? browserKey : wallet ?? browserKey;
+  const account = older ? browserKey : wallet;
   useEffect(() => { if (wallet && browserKey) readEarned(browserKey.address).then(setKeyEarned, () => {}); }, [wallet, browserKey]);
   // the list may have grown since the site was opened, from another tab or by another member of a team
   useEffect(() => { if (events) void reloadGames(); }, [events, reloadGames]);
@@ -46,7 +46,7 @@ export function Creator() {
       </DashboardTop>
       {account ? (
         <>
-          <AccountBar account={account} note={wallet && !older ? 'Owns your games and receives what they earn.' : undefined} />
+          <AccountBar account={account} note={!older ? 'Owns your games and receives what they earn.' : undefined} />
           {hasOlder && <p className="mt-4 rounded-2xl border-2 border-ink bg-amber/40 px-5 py-1 text-sm font-semibold">{older ? 'This is the test account you used before connecting your wallet.' : 'The test account you used before connecting has games or earnings of its own.'} <button type="button" onClick={() => setViewKey(!older)} className="min-h-11 px-1 text-violet-deep underline underline-offset-2">{older ? 'Back to your wallet' : 'Open it'}</button></p>}
           {failed && <div className="mt-6"><Note>Stellar testnet did not answer. Trying again shortly.</Note></div>}
           <Books key={account.address} account={account} events={events} reload={reload} canEdit={!older} />
@@ -54,8 +54,7 @@ export function Creator() {
         </>
       ) : (
         <Welcome title="See what your games earn" text="Publish a web game from any host and follow it here: who plays, for how long, and what every minute pays you."
-          steps={[['Connect a wallet', 'It owns your games and receives the money. You approve once, then again only when you publish or withdraw.'], ['Publish with one link', 'Title, link, picture. Or let your coding agent fill it in.'], ['Get paid by the minute', 'Players pay 10 cents a minute while they play. Withdraw your part as XLM whenever you like.']]}
-          other={<LinkButton look="plain" href="#/publish">Try without a wallet</LinkButton>} />
+          steps={[['Connect a wallet', 'It owns your games and receives the money. You approve once, then again only when you publish or withdraw.'], ['Publish with one link', 'Title, link, picture. Or let your coding agent fill it in.'], ['Get paid by the minute', 'Players pay 10 cents a minute while they play. Withdraw your part as XLM whenever you like.']]} />
       )}
     </div>
   );

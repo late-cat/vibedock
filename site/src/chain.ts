@@ -1,13 +1,14 @@
 // Everything the site does on Stellar. No server is involved: the browser holds a testnet key and signs for itself.
 import { Address, Asset, BASE_FEE, Horizon, Keypair, Networks, Operation, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 import { walletError, WalletError, type Wallet } from './wallets';
-import { basicNodeSigner } from '@stellar/stellar-sdk/contract';
+import { AssembledTransaction, basicNodeSigner } from '@stellar/stellar-sdk/contract';
 import { Api, Server } from '@stellar/stellar-sdk/rpc';
 import { nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { Client as App, type Game as ChainGame, type Listing as ChainListing, type Parent, type Pass as ChainPass, type Split } from './contracts/app';
 import { Client as Covers } from './contracts/covers';
 import { Client as Till } from './contracts/till';
 import { pictureName, pictureRef } from './cover';
+import type { Passkeys } from './passkey';
 import type { Terms } from './split';
 import deployment from './deployment.json';
 
@@ -41,7 +42,7 @@ export const isAddress = (s: string) => StrKey.isValidEd25519PublicKey(s) || Str
 
 export const txUrl = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 export const contractUrl = (id: string) => `https://stellar.expert/explorer/testnet/contract/${id}`;
-export const accountUrl = (id: string) => `https://stellar.expert/explorer/testnet/account/${id}`;
+export const accountUrl = (id: string) => StrKey.isValidContract(id) ? contractUrl(id) : `https://stellar.expert/explorer/testnet/account/${id}`;
 
 /** Contract errors in words a player or creator can act on. */
 const APP_ERRORS: Record<number, string> = {
@@ -209,6 +210,10 @@ export type Holdings = { xlm: string } | null;
 
 /** What an account holds. Null means testnet does not know the account yet. */
 export async function readHoldings(address: string): Promise<Holdings> {
+  if (StrKey.isValidContract(address)) {
+    const { balanceEntry } = await patiently(() => rpc.getSACBalance(address, Asset.native(), networkPassphrase));
+    return balanceEntry ? { xlm: (Number(balanceEntry.amount) / 1e7).toFixed(7) } : null;
+  }
   try {
     const { balances } = await horizon.loadAccount(address);
     return { xlm: balances.find(b => b.asset_type === 'native')?.balance ?? '0' };
@@ -229,18 +234,16 @@ const PAYMENT_ERRORS: Record<string, string> = {
 
 type Signer = { signTransaction(xdr: string): Promise<{ signedTxXdr: string; signerAddress: string }>; signAuthEntry?: ReturnType<typeof basicNodeSigner>['signAuthEntry'] };
 
-/** Somebody using the site: a testnet key kept in this browser, or a wallet they connected. */
+/** Somebody using the site: a testnet key kept in this browser, a wallet they connected, or a passkey. */
 export class Account {
-  private app: App;
-  private covers: Covers;
-  private till: Till;
+  /** `signer` signs whole transactions. An account without one is a passkey's: it approves its own part, and `fees` sends and pays. */
+  private constructor(readonly address: string, private signer: Signer | null, private key?: Keypair, private fees?: () => Account, private passkeys?: Passkeys) {}
 
-  private constructor(readonly address: string, private signer: Signer, private key?: Keypair) {
-    const options = { ...reader, publicKey: address, ...signer };
-    this.app = new App({ ...options, contractId: deployment.app });
-    this.till = new Till({ ...options, contractId: deployment.till });
-    this.covers = new Covers({ ...options, contractId: deployment.covers });
-  }
+  private get sender(): Account { return this.fees?.() ?? this; }
+  private get options() { return { ...reader, publicKey: this.sender.address, ...this.sender.signer! }; }
+  private get app() { return new App({ ...this.options, contractId: deployment.app }); }
+  private get till() { return new Till({ ...this.options, contractId: deployment.till }); }
+  private get covers() { return new Covers({ ...this.options, contractId: deployment.covers }); }
 
   private static fromKey = (key: Keypair) => new Account(key.publicKey(), basicNodeSigner(key, networkPassphrase) as Signer, key);
   static create = () => Account.fromKey(Keypair.random());
@@ -250,18 +253,46 @@ export class Account {
       try { return { signedTxXdr: await wallet.sign(xdr, address), signerAddress: address }; } catch (e) { throw walletError(e); }
     },
   });
+  static fromPasskey = (address: string, fees: () => Account, passkeys?: Passkeys) => new Account(address, null, undefined, fees, passkeys);
+  /** Open the passkey account of this browser, or make one. `elsewhere`: the passkey was made on another device. */
+  static async openPasskey(fees: () => Account, elsewhere = false, passkeys?: Passkeys): Promise<Account> {
+    const keys = passkeys ?? (await import('./passkey')).passkeys();
+    const address = elsewhere ? await keys.find() : await keys.open(async operation => {
+      const payer = fees();
+      await payer.ready();
+      const sent = await confirmed(() => payer.call(operation));
+      return { hash: sent.sendTransactionResponse!.hash, ledger: (sent.getTransactionResponse as Api.GetSuccessfulTransactionResponse).ledger };
+    });
+    return Account.fromPasskey(address, fees, passkeys);
+  }
+
+  /** One contract call that has no client of its own. */
+  private call = (operation: xdr.Operation, contractId = deployment.app) =>
+    AssembledTransaction.buildWithOp(operation, { ...this.options, contractId, method: '', parseResultXdr: v => v });
+
+  /** A passkey signs only its own part of a transaction. The network then has to work out the cost again, signature included. */
+  private async approve<T extends AssembledTransaction<any>>(tx: T): Promise<T> {
+    if (!this.fees) return tx;
+    void tx.simulationData; // throws if the call would fail anyway, before anybody is asked for a fingerprint
+    await (this.passkeys ?? (await import('./passkey')).passkeys()).approve(this.address, tx);
+    await tx.simulate();
+    return tx;
+  }
+  private send = <T extends AssembledTransaction<any>>(prepare: () => Promise<T>) => send(async () => this.approve(await prepare()));
+
   /** Only for the key made in this browser. A wallet never shows its key. */
   get secret() { return this.key?.secret() ?? null; }
 
   /** Make sure the account exists. Testnet gives new accounts free XLM for fees. */
   async ready(): Promise<void> {
+    if (this.fees) await this.sender.ready();
     if (await this.exists()) return;
     const r = await fetch(`${FRIENDBOT}?addr=${this.address}`);
     // a 400 also means "already funded", which happens when two tabs start at once
     if (!r.ok && !(await this.exists())) throw new Error('Stellar testnet could not create your account. Please try again.');
   }
 
-  private exists = () => rpc.getAccount(this.address).then(() => true, () => false);
+  private exists = () => (this.fees ? readHoldings(this.address).then(h => !!h, () => false) : rpc.getAccount(this.address).then(() => true, () => false));
 
   /**
    * Pay for a pass in XLM and open it, in one transaction. `payer` pays and approves once. `player` is the browser key
@@ -269,30 +300,44 @@ export class Account {
    */
   static async buyPass(payer: Account, player: Account): Promise<string> {
     await Promise.all([payer.ready(), player.ready()]);
+    if (payer.fees) await payer.holds(PASS_XLM);
     return send(async () => {
       const tx = await payer.till.buy_pass({ payer: payer.address, player: player.address });
-      if (payer.address !== player.address) await tx.signAuthEntries({ address: player.address, signAuthEntry: player.signer.signAuthEntry });
-      return tx;
+      // whoever sends the transaction has signed for themselves already
+      if (payer.sender.address !== player.address) await tx.signAuthEntries({ address: player.address, signAuthEntry: player.signer!.signAuthEntry });
+      return payer.approve(tx);
     });
+  }
+
+  /** XLM's own contract refuses too large an amount with a bare number, so it is said in words here first. */
+  private async holds(amount: number) {
+    if (Number((await readHoldings(this.address))?.xlm ?? 0) < amount) throw new Error(`There is not enough XLM in this account for ${amount} XLM.`);
   }
 
   /** Plain XLM, from this account to any other. Creates the other account if it is new. */
   async sendXlm(to: string, amount: string): Promise<string> {
     await this.ready();
+    // contracts, and a passkey's account is one, move XLM through its token contract
+    if (this.fees || StrKey.isValidContract(to)) {
+      await this.holds(Number(amount));
+      const xlm = Asset.native().contractId(networkPassphrase);
+      const args = [Address.fromString(this.address).toScVal(), Address.fromString(to).toScVal(), nativeToScVal(BigInt(Math.round(Number(amount) * 1e7)), { type: 'i128' })];
+      return this.send(() => this.call(Operation.invokeContractFunction({ contract: xlm, function: 'transfer', args }), xlm));
+    }
     const isNew = !(await readHoldings(to));
     return this.submit(isNew ? Operation.createAccount({ destination: to, startingBalance: amount }) : Operation.payment({ destination: to, amount, asset: Asset.native() }));
   }
 
   logPlay = (game: number, seconds: number) =>
-    send(() => this.app.log_play({ player: this.address, game, seconds: BigInt(seconds) }));
+    this.send(() => this.app.log_play({ player: this.address, game, seconds: BigInt(seconds) }));
 
   /** Close the pass: the minutes played are paid, and the rest goes back as XLM to whoever bought it. */
-  settle = () => send(() => this.till.finish({ player: this.address }));
+  settle = () => this.send(() => this.till.finish({ player: this.address }));
 
   async publish(listing: Listing, parent: Parent | null = null): Promise<string> {
     await this.ready();
     for (let tries = 1; ; tries++) {
-      try { return await send(() => this.app.publish({ owner: this.address, listing: toChain(listing), origin: parent ? { tag: 'RemixOf', values: [parent] } : { tag: 'Original', values: undefined } })); } catch (e) {
+      try { return await this.send(() => this.app.publish({ owner: this.address, listing: toChain(listing), origin: parent ? { tag: 'RemixOf', values: [parent] } : { tag: 'Original', values: undefined } })); } catch (e) {
         // makers publishing in the same second ask for the same number, and all but one are refused. Nothing happened
         // to the others, so they go again, each after its own short wait
         if (!((e as Error).cause instanceof Failed) || tries === 8) throw e;
@@ -307,12 +352,12 @@ export class Account {
     // somebody who publishes again after a refusal has it there already
     if (await readPicture(cover)) return cover;
     await this.ready();
-    await send(() => this.covers.put({ picture: picture as Buffer }));
+    await this.send(() => this.covers.put({ picture: picture as Buffer }));
     return cover;
   }
 
   /** Change a listing this account owns. The new shares also apply to passes that are not settled yet. */
-  update = (id: number, listing: Listing, open: boolean) => send(() => this.app.update({ game: id, listing: toChain(listing), open }));
+  update = (id: number, listing: Listing, open: boolean) => this.send(() => this.app.update({ game: id, listing: toChain(listing), open }));
 
   /** Close a game to new playtime, or open it again. Open passes that already played it still pay it. */
   setOpen = (game: Game, open: boolean) => this.update(game.id, game, open);
@@ -320,13 +365,13 @@ export class Account {
   /** Take out everything this account earned, as XLM. */
   async withdraw(): Promise<string> {
     await this.ready();
-    return send(() => this.till.cash_out({ of: this.address }));
+    return this.send(() => this.till.cash_out({ of: this.address }));
   }
 
   private async submit(operation: ReturnType<typeof Operation.payment>): Promise<string> {
     const tx = new TransactionBuilder(await horizon.loadAccount(this.address), { fee: BASE_FEE, networkPassphrase })
       .addOperation(operation).setTimeout(180).build();
-    const { signedTxXdr } = await this.signer.signTransaction(tx.toXDR());
+    const { signedTxXdr } = await this.signer!.signTransaction(tx.toXDR());
     try {
       return (await horizon.submitTransaction(TransactionBuilder.fromXDR(signedTxXdr, networkPassphrase))).hash;
     } catch (e) {
@@ -342,12 +387,14 @@ class Failed extends Error {}
 
 type Sendable = { signAndSend(): Promise<{ getTransactionResponse?: Api.GetTransactionResponse; sendTransactionResponse?: { hash: string } }> };
 
-async function send(prepare: () => Promise<Sendable>): Promise<string> {
+const send = async (prepare: () => Promise<Sendable>) => (await confirmed(prepare)).sendTransactionResponse!.hash;
+
+async function confirmed(prepare: () => Promise<Sendable>) {
   try {
     const sent = await (await patiently(prepare)).signAndSend();
     if (sent.getTransactionResponse?.status === Api.GetTransactionStatus.FAILED) throw new Failed('Stellar did not accept the transaction. Please try again.');
     if (sent.getTransactionResponse?.status !== Api.GetTransactionStatus.SUCCESS) throw new Error('Stellar did not confirm it in time. Reload to see whether it went through.');
-    return sent.sendTransactionResponse!.hash;
+    return sent;
   } catch (e) {
     throw new Error(explain(e), { cause: e });
   }

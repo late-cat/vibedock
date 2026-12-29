@@ -15,7 +15,7 @@ import { splitPass } from '../split';
 const STARTER = 'https://late-cat.github.io/vibedock/games/orbit-hop/';
 
 const STEPS = [
-  ['Press Play', `Your first game opens a pass that holds $${PASS_DOLLARS}, or ${PASS_XLM} XLM. This is Stellar’s test network, so the XLM is free and there is no wallet to install.`],
+  ['Connect and press Play', `Use a Stellar wallet or just your fingerprint. Your first game opens a pass that holds $${PASS_DOLLARS}, or ${PASS_XLM} XLM, free on Stellar’s test network.`],
   ['Pay by the minute', 'Every game costs 10 cents a minute. The meter starts when your pass opens a game, and you always see it. Pauses and idle tabs are free.'],
   ['Get the rest back', 'Press Finish. The makers are paid for your minutes, and what you did not use returns to you in the same transaction.'],
 ];
@@ -45,7 +45,7 @@ export function Home() {
         <p className="mx-auto mt-6 max-w-2xl text-center text-lg text-quiet text-balance">List it with one link. Players pay 10 cents for each minute in a game, and get the rest of their money back.</p>
         <div className="mb-10 mt-7 flex flex-wrap justify-center gap-4">
           <LinkButton href="#/publish" arrow>Publish your game</LinkButton>
-          <LinkButton href={`#/play/${first}`} look="plain">{pass ? 'Keep playing' : 'Play on test money'}</LinkButton>
+          <LinkButton href={`#/play/${first}`} look="plain">{pass ? 'Keep playing' : 'Play a game'}</LinkButton>
         </div>
         <div className="relative"><Stage games={shown ?? null} /></div>
         {pass && plays.size > 0 && (

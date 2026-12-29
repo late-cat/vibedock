@@ -34,9 +34,9 @@ function useRoute() {
 }
 
 function Header({ path }: { path: string }) {
-  const { games, owner } = usePlayer();
+  const { games, wallet } = usePlayer();
   // makers land on what they earn, everybody else on what they played
-  const makes = !!owner && !!games?.some(g => g.owner === owner.address || shareOf(g, owner.address) > 0);
+  const makes = !!wallet && !!games?.some(g => g.owner === wallet.address || shareOf(g, wallet.address) > 0);
   return (
   <header className="sticky top-3 z-20 mx-auto mt-3 w-[min(94vw,72rem)]">
     <nav className="pop flex h-16 items-center gap-1 rounded-full border-2 border-ink bg-white pl-4 pr-3 max-[22rem]:gap-0 max-[22rem]:pl-2 max-[22rem]:pr-1.5 md:gap-2" aria-label="Main">
@@ -90,7 +90,7 @@ export function App() {
   const edit = path.match(/^\/edit\/(\d+)$/);
   const remix = path.match(/^\/remix\/(\d+)$/);
   const maker = path.match(/^\/maker\/([GC][A-Z2-7]{55})$/);
-  if (play) return <Play key={play[1]} id={Number(play[1])} />;
+  if (play) return <><Play key={play[1]} id={Number(play[1])} />{choosingWallet && <WalletDialog />}</>;
   return (
     <>
       <Header path={path} />

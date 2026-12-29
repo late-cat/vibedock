@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
 import { isAddress, txUrl, type Game } from '../chain';
 import { notAGame, safeUrl, short } from '../format';
 import { CopyButton } from '../parts/CopyButton';
@@ -30,13 +30,13 @@ const mates = (g: Game): Mate[] => g.splits.filter(s => s.to !== g.owner).map(s 
 const terms = (g: Game | undefined) => (g?.royaltyBps ? { game: g.id, bps: g.royaltyBps } : null);
 
 export function Edit({ id }: { id: number }) {
-  const { games, gamesError, owner } = usePlayer();
+  const { games, gamesError, wallet } = usePlayer();
   const game = games?.find(g => g.id === id);
   if (!games && !gamesError) return <p className="pt-20 text-center text-quiet">Loading the listing</p>;
-  if (!game || game.owner !== owner?.address) return (
+  if (!game || game.owner !== wallet?.address) return (
     <div className="mx-auto max-w-xl pt-20 text-center">
       <h1 className="text-4xl">{gamesError ? 'Stellar did not answer' : 'Only its owner can edit this'}</h1>
-      <p className="mt-4 text-quiet">{gamesError ?? 'Connect the wallet that published the game, or bring its key to this browser.'}</p>
+      <p className="mt-4 text-quiet">{gamesError ?? 'Connect the wallet that published the game.'}</p>
       <LinkButton href="#/creator" look="plain" className="mt-7">Your games</LinkButton>
     </div>
   );
@@ -44,7 +44,7 @@ export function Edit({ id }: { id: number }) {
 }
 
 export function Publish({ query, editing }: { query: URLSearchParams; editing?: Game }) {
-  const { useOwner, useAccount, owner: account, wallet, reloadGames, games } = usePlayer();
+  const { useAccount, wallet, chooseWallet, reloadGames, games } = usePlayer();
   const [form, setForm] = useState(() => {
     const from = (k: 'title' | 'url' | 'about' | 'cover' | 'source') => editing?.[k] ?? query.get(k) ?? '';
     return { title: from('title'), url: from('url'), about: from('about'), cover: from('cover'), source: from('source'), royalty: editing ? String(editing.royaltyBps / 100) : query.get('royalty') ?? '15' };
@@ -55,8 +55,6 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
   const [repo, setRepo] = useState('');
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
-  // the kit names its owner, so a maker needs an address before publishing, not after
-  useEffect(() => { useOwner(); }, [useOwner]);
   const [error, setError] = useState<string | null>(null);
   const [where, setWhere] = useState<string | undefined>();
   const [done, setDone] = useState<string | null>(null);
@@ -74,7 +72,7 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
   // the address the game itself named in the test run; a new link or account asks again
   const [named, setNamed] = useState<{ url: string; owner: string | null } | null>(null);
   const onNamed = useCallback((url: string, owner: string | null) => setNamed({ url, owner }), []);
-  const proven = (!!editing && link === safeUrl(editing.url)) || (named?.url === link && claimOf(account?.address, { playing: false, owner: named?.owner ?? null }) === 'verified');
+  const proven = (!!editing && link === safeUrl(editing.url)) || (named?.url === link && claimOf(wallet?.address, { playing: false, owner: named?.owner ?? null }) === 'verified');
   const copyOf = link ? games?.find(g => g.id !== editing?.id && g.open && !g.hidden && safeUrl(g.url) === link) : undefined;
 
   /** What is wrong first, and the field it is in. */
@@ -90,7 +88,7 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
     if (bytes(form.url) > 256 || bytes(form.cover) > 256 || bytes(form.source) > 256) return { say: 'That link is too long.' };
     if (bytes(form.about) > 280) return { at: 'about', say: 'The description is too long.' };
     for (const m of team) {
-      if (!isAddress(m.to)) return { say: 'A teammate’s Stellar address is not right. Copy it again, it starts with G.' };
+      if (!isAddress(m.to)) return { say: 'A teammate’s Stellar address is not right. Copy it again, it starts with G or C.' };
       if (!(Number(m.percent) > 0)) return { say: 'Every teammate needs a share above 0%.' };
     }
     if (given >= 100) return { say: 'Leave a share for yourself.' };
@@ -99,6 +97,7 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!wallet) return chooseWallet(true); // the game line has to name whoever earns
     const problem = check();
     setError(problem && problem.say);
     setWhere(problem?.at);
@@ -109,7 +108,7 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
     }
     setBusy(true);
     try {
-      const me = useOwner();
+      const me = wallet;
       // the key in this browser stores the picture, so a wallet is asked only once, to publish
       const cover = picture ? await useAccount().putPicture(new Uint8Array(await picture.bytes.arrayBuffer())) : form.cover.trim();
       if (picture) { setForm(f => ({ ...f, cover })); setPicture(null); }
@@ -122,13 +121,13 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
   };
 
   if (done) {
-    const mine = editing ?? games?.filter(g => g.owner === account?.address).at(-1);
+    const mine = editing ?? games?.filter(g => g.owner === wallet?.address).at(-1);
     return (
       <div className="mx-auto max-w-xl pt-20 text-center">
         <h1 className="text-5xl">{form.title} is {editing ? 'updated' : 'live'}.</h1>
         <p className="mt-5 text-lg text-quiet">{editing ? 'Players get the new version of the listing from now on.' : 'It is on the home page now and earns from every pass that plays it.'} <Out href={txUrl(done)}>See it on Stellar</Out></p>
         <div className="mt-8 flex flex-wrap justify-center gap-4">{mine && <LinkButton href={`#/play/${mine.id}`} arrow>Play it</LinkButton>}<LinkButton href="#/creator" look="plain">Your dashboard</LinkButton></div>
-        <p className="mt-8 text-sm text-quiet">{wallet ? 'Your connected wallet owns this game.' : 'Your account lives in this browser. Back it up from your dashboard.'}</p>
+        <p className="mt-8 text-sm text-quiet">Your connected wallet owns this game.</p>
       </div>
     );
   }
@@ -163,7 +162,7 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
           </fieldset>
           <fieldset className="rounded-3xl border-2 border-ink bg-white p-5">
             <legend className="px-2 font-heading text-lg font-bold">Who gets paid</legend>
-            <p className="flex font-semibold">You{account && <CopyButton text={account.address} className="ml-2 inline-flex items-center gap-1.5 font-normal text-quiet hover:text-ink" title="Copy your address">{short(account.address)}</CopyButton>}<span className="ml-auto tabular-nums">{Math.max(0, 100 - given)}%</span></p>
+            <p className="flex font-semibold">You{wallet && <CopyButton text={wallet.address} className="ml-2 inline-flex items-center gap-1.5 font-normal text-quiet hover:text-ink" title="Copy your address">{short(wallet.address)}</CopyButton>}<span className="ml-auto tabular-nums">{Math.max(0, 100 - given)}%</span></p>
             {team.map((m, i) => (
               <div key={i} className="mt-3 flex items-center gap-2">
                 <input className="field min-w-0 grow" aria-label={`Teammate ${i + 1} Stellar address`} placeholder="Stellar address, G…" value={m.to} onChange={e => setTeam(team.map((x, j) => (j === i ? { ...x, to: e.target.value.trim() } : x)))} />
@@ -173,17 +172,17 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
             ))}
             {team.length < 3 && <button type="button" onClick={() => setTeam([...team, { to: '', percent: '10' }])} className="mt-4 inline-flex items-center gap-2 font-semibold text-violet-deep"><Plus size={18} />Add a teammate</button>}
           </fieldset>
-          {copyOf && <Note>{`This link is already listed as “${copyOf.title}”.${copyOf.owner === account?.address ? ' You can edit that listing from your dashboard.' : ' If the game is yours, put your address in its kit, and only your listing earns.'}`}</Note>}
+          {copyOf && <Note>{`This link is already listed as “${copyOf.title}”.${copyOf.owner === wallet?.address ? ' You can edit that listing from your dashboard.' : ' If the game is yours, put your address in its kit, and only your listing earns.'}`}</Note>}
           {error && !(where && where !== 'check') && <Note>{error}</Note>}
           {!proven && <p className="text-sm text-quiet">One step left: prove the game is yours, in the box named <b>Prove it is yours</b>.</p>}
-          <Button busy={busy} className="justify-self-start">{editing ? 'Save changes' : 'Publish'}</Button>
+          <Button busy={busy} className="justify-self-start">{!wallet ? 'Connect a wallet to publish' : editing ? 'Save changes' : 'Publish'}</Button>
         </form>
         <aside className="grid grid-cols-[minmax(0,1fr)] content-start gap-7">
           <Card pop="var(--color-violet)" className="overflow-hidden">
             <Cover game={{ id: (games?.length ?? 0) + 1, title: form.title || 'Your game', cover: picture?.preview ?? form.cover }} className="aspect-video border-b-2 border-ink" key={picture?.preview ?? form.cover} />
             <div className="p-5"><p className="font-heading text-2xl font-extrabold [overflow-wrap:anywhere]">{form.title || 'Your game'}</p><p className="mt-2 text-quiet [overflow-wrap:anywhere]">{form.about || 'Your description shows here.'}</p></div>
           </Card>
-          <div id="publish-check" tabIndex={-1} className="outline-none"><TestRun url={safeUrl(form.url)} owner={account?.address} onNamed={onNamed} /></div>
+          <div id="publish-check" tabIndex={-1} className="outline-none"><TestRun url={safeUrl(form.url)} owner={wallet?.address} onNamed={onNamed} /></div>
           {line[0] && <section><h2 className="mb-3 text-xl">Where a whole pass would go</h2><Lineage game={{ id: editing?.id ?? (games?.length ?? 0) + 1, title: form.title || 'Your remix', parent }} games={games ?? []} /></section>}
           {!filled && !editing && <div className="rounded-3xl bg-ink p-5 text-white"><h2 className="mb-4 text-xl">Or let your agent do it</h2><AgentPrompt /></div>}
         </aside>

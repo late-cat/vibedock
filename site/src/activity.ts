@@ -41,7 +41,7 @@ export function allPasses(events: ChainEvent[]): PastPass[] {
   return passes.reverse();
 }
 
-/** The passes `payer` paid for, in any browser: a wallet's, or those of a browser's own test account. The two never mix. */
+/** The passes `payer` paid for, in any browser. */
 export const passesOf = (events: ChainEvent[], payer?: string) => (payer ? allPasses(events).filter(p => (p.payer ?? p.player) === payer) : []);
 
 /** Whether something was played on one of these passes: a key plays passes one after another, and different people may pay for them. */
