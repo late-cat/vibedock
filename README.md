@@ -16,7 +16,7 @@ A contract on Stellar pays the maker, and the original too when somebody remixes
 **Try it in a minute:** open a game, press **Start with free test money**, play, then press **Finish** and read the receipt.<br/>
 No wallet and no sign-up. It runs on Stellar testnet, so the money has no value.
 
-<a href="https://vibedock-games.vercel.app"><img src="docs/media/home.jpg" width="880" alt="The VibeDock home page" /></a>
+<a href="https://vibedock-games.vercel.app"><img src="docs/media/screens/home.jpg" width="880" alt="The VibeDock home page" /></a>
 
 [Games](#games-to-try) · [For players](#for-players-pay-by-the-minute) · [For makers](#for-makers-publish-a-game) · [Remixes](#remixes-the-original-gets-paid) · [Dashboard](#the-dashboard) · [On Stellar](#built-on-stellar) · [Run it](#run-it-yourself) · [Project structure](#project-structure) · [Limits](#what-it-does-not-do-yet)
 
@@ -50,9 +50,9 @@ Two small games are there to copy from: [Orbit Hop](docs/games/orbit-hop/index.h
 
 | The Games page | Before a game opens |
 | :---: | :---: |
-| <img src="docs/media/games.jpg" width="385" alt="The Games page: one big game with its clip running, and the list below" /> | <img src="docs/media/gate.jpg" width="385" alt="The card in front of a game: the price, what is free, what comes back, and a button to start with free test money" /> |
+| <img src="docs/media/screens/games.jpg" width="385" alt="The Games page: one big game with its clip running, and the list below" /> | <img src="docs/media/screens/gate.jpg" width="385" alt="The card in front of a game: the price, what is free, what comes back, and a button to start with free test money" /> |
 | **The receipt** | **Choosing a wallet** |
-| <img src="docs/media/receipt.jpg" width="385" alt="A receipt: time played, what it cost, what went back to the player, and who got the rest" /> | <img src="docs/media/wallets.jpg" width="385" alt="The wallet dialog with Varial, xBull and Albedo" /> |
+| <img src="docs/media/screens/receipt.jpg" width="385" alt="A receipt: time played, what it cost, what went back to the player, and who got the rest" /> | <img src="docs/media/screens/wallets.jpg" width="385" alt="The wallet dialog with Varial, xBull and Albedo" /> |
 
 **With a wallet,** you approve one payment, for the pass. A key in the browser then signs your playtime, so no wallet window
 interrupts a game. That key can only spend the pass it was given.
@@ -74,7 +74,7 @@ Making a web game now takes days. Getting paid for one still means ads, a store 
 
 3. **Press Check my game**, then **Publish**. Nobody has to approve it.
 
-<img src="docs/media/publish.jpg" width="100%" alt="The publishing page: the listing on the left, and the three steps that prove the game is yours on the right" />
+<img src="docs/media/screens/publish.jpg" width="100%" alt="The publishing page: the listing on the left, and the three steps that prove the game is yours on the right" />
 
 **Why the line?** Anybody can paste a link to your game, but only you can change its page. The line names the wallet that may earn
 from it. A listing by anybody else is refused, and never charges a player.
@@ -117,22 +117,22 @@ the royalty follows **minutes played**, a **public contract** holds and splits t
 
 **Playing** is for players: the open pass, what would come back right now, and a receipt with proof for every pass.
 
-<img src="docs/media/playing.jpg" width="100%" alt="The Playing side of the dashboard: passes, time played, and what each game got from every pass" />
+<img src="docs/media/screens/playing.jpg" width="100%" alt="The Playing side of the dashboard: passes, time played, and what each game got from every pass" />
 
 **Publishing** is for makers: money ready to withdraw as XLM, earnings by day, players, playtime, and every game with its own breakdown.
 Edit a listing, unpublish it with one click, or download all payouts as a CSV.
 
-<img src="docs/media/dashboard.jpg" width="100%" alt="The Publishing side: money ready to withdraw, seven days of earnings, players, playtime, and every game" />
+<img src="docs/media/screens/dashboard.jpg" width="100%" alt="The Publishing side: money ready to withdraw, seven days of earnings, players, playtime, and every game" />
 
 Everything works on a phone too.
 
-<div align="center"><img src="docs/media/phone.jpg" width="780" alt="The home, games and dashboard pages on a phone" /></div>
+<div align="center"><img src="docs/media/screens/phone.jpg" width="780" alt="The home, games and dashboard pages on a phone" /></div>
 
 ## Built on Stellar
 
 **We cannot touch the money. That is the point.** No function in the contract lets us change a split, pause a payout or take a balance. Our 5% fee is fixed in it too.
 
-<img src="docs/media/structure.svg" width="100%" alt="The player and the game meet in the site, which has no server and talks to three contracts on Stellar testnet" />
+<img src="docs/media/architecture.svg" width="100%" alt="The player and the game meet in the site, which has no server and talks to three contracts on Stellar testnet" />
 
 There is no server. The site reads and signs, and three Soroban contracts do the rest:
 
