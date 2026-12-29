@@ -243,7 +243,7 @@ impl Playsplit {
         }
         bump_instance(&env);
         let c = config(&env);
-        token::Client::new(&env, &c.token).transfer(&payer, &env.current_contract_address(), &c.price);
+        token::Client::new(&env, &c.token).transfer(&payer, env.current_contract_address(), &c.price);
         let pass = Pass {
             payer: payer.clone(),
             paid: c.price,
