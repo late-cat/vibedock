@@ -66,6 +66,7 @@ function Passes({ shelf }: { shelf: Game[] }) {
   const makers = new Set(past.flatMap(p => p.shares).map(s => games?.find(g => g.id === s.game)?.owner)).size;
   const value = (v: string) => (events ? v : null);
   const last = shares.length ? shares.reduce((a, b) => (b.seconds > a.seconds ? b : a)) : undefined;
+  const again = top.map(t => shelf.find(g => g.id === t.game)).find(g => !!g);
   const fresh = shelf.filter(g => !top.some(t => t.game === g.id) && !plays.has(g.id));
 
   const finish = async () => {
@@ -90,7 +91,7 @@ function Passes({ shelf }: { shelf: Game[] }) {
           ) : (
             <>
               <p className="mt-2 text-quiet">Open any game to start one. A pass costs {PASS_XLM} test XLM, and only the games you play are paid from it.</p>
-              <LinkButton className="mt-6" href={top[0] ? `#/play/${top[0].game}` : '#/'}>{top[0] ? `Play ${games?.find(g => g.id === top[0].game)?.title ?? 'again'}` : 'Pick a game'}</LinkButton>
+              <LinkButton className="mt-6" href={again ? `#/play/${again.id}` : '#/'}>{again ? `Play ${again.title}` : 'Pick a game'}</LinkButton>
             </>
           )}
           {error && <div className="mt-5"><Note>{error}</Note></div>}
