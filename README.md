@@ -156,6 +156,8 @@ There is no server. The site reads and signs, and three Soroban contracts do the
 
 - **One approval does everything.** Paying XLM, issuing the test dollars and opening the pass are one transaction. So is finishing with a refund.
 - **One transaction, two signers.** The wallet approves the payment, and the browser key accepts the pass.
+- **No trustline step (Protocol 26).** Holding a token on Stellar normally needs a setup transaction first. Our contract opens the
+  player's test-dollar line itself with the new [`trust`](contracts/till/src/lib.rs) call, inside the payment.
 - **Contract events are the database.** The dashboard, the [open numbers](https://vibedock-games.vercel.app/#/numbers) and the CSV come from them.
 
 ### The hard parts
@@ -164,7 +166,7 @@ There is no server. The site reads and signs, and three Soroban contracts do the
 | --- | --- | --- |
 | The original could raise its royalty while a remixer is signing | The remixer signs the exact percent. If it moved, the contract refuses | [`check_terms`](contracts/vibedock/src/lib.rs) |
 | A pass could grow too big to pay out, and lock its money | At most 8 games, lines of 3 and teams of 4. A test finishes the largest possible pass and measures it | [`the_largest_pass_can_be_settled`](contracts/vibedock/src/test.rs) |
-| Rounding could create or lose money | The last share takes the remainder. A test runs 25 passes through uneven teams and remixes, to the last unit | [`no_money_is_made_or_lost`](contracts/vibedock/src/test.rs) |
+| Rounding could create or lose money | The last share takes the remainder. A test invents 200 random worlds of teams, remixes and players, and every one must balance to the last unit | [`random_passes_never_make_or_lose_money`](contracts/till/src/random.rs) |
 | A wallet window in the middle of a game | The wallet signs once and pays. A browser key signs playtime, and can only spend that pass | [`buy_pass`](contracts/till/src/lib.rs) |
 | A refund has to reach the wallet that paid, as XLM | The contract only finishes a pass through the till, which burns the unused test dollars and sends the XLM back in the same transaction | [`finish`](contracts/till/src/lib.rs) |
 | Players could claim hours they never played | The contract refuses more seconds than have really passed, over all games together, and never charges more than the pass holds | [`log_play`](contracts/vibedock/src/lib.rs) |
@@ -182,7 +184,7 @@ Open http://127.0.0.1:5199. To use your own wallet, set Varial (formerly Freight
 
 | Check | Command |
 | --- | --- |
-| Contracts, 23 tests (needs Rust) | `cargo test` |
+| Contracts, 24 tests (needs Rust) | `cargo test` |
 | Site, 25 tests | `cd site && npm test` |
 | Real transactions on testnet, about three minutes | `cd site && npm run test:chain` |
 

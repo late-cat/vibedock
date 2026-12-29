@@ -5,19 +5,19 @@ use vibedock::{Config, Listing, Origin, VibeDock, VibeDockClient, Split};
 use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::{vec, String};
 
-const PRICE: i128 = 5_0000000;
-const RATE: i128 = 4;
+pub const PRICE: i128 = 5_0000000;
+pub const RATE: i128 = 4;
 
-struct World {
-    env: Env,
-    till: TillClient<'static>,
-    app: VibeDockClient<'static>,
-    dollar: TokenClient<'static>,
-    xlm: TokenClient<'static>,
-    admin: Address,
+pub struct World {
+    pub env: Env,
+    pub till: TillClient<'static>,
+    pub app: VibeDockClient<'static>,
+    pub dollar: TokenClient<'static>,
+    pub xlm: TokenClient<'static>,
+    pub admin: Address,
 }
 
-fn world() -> World {
+pub fn world() -> World {
     let env = Env::default();
     env.mock_all_auths();
     env.ledger().set_timestamp(1_800_000_000);
@@ -41,7 +41,7 @@ fn world() -> World {
 }
 
 impl World {
-    fn person(&self, xlm: i128) -> Address {
+    pub fn person(&self, xlm: i128) -> Address {
         let a = Address::generate(&self.env);
         StellarAssetClient::new(&self.env, &self.xlm.address).mint(&a, &xlm);
         a
@@ -49,9 +49,9 @@ impl World {
 }
 
 impl World {
-    fn game(&self, maker: &Address) -> u32 {
+    pub fn listing(&self, maker: &Address) -> Listing {
         let text = |s| String::from_str(&self.env, s);
-        let listing = Listing {
+        Listing {
             title: text("A game"),
             url: text("https://example.com/"),
             about: text(""),
@@ -59,14 +59,16 @@ impl World {
             source: text(""),
             splits: vec![&self.env, Split { to: maker.clone(), bps: 10_000 }],
             royalty_bps: 0,
-        };
-        self.app.publish(maker, &listing, &Origin::Original)
+        }
     }
-    fn wait(&self, s: u64) {
+    fn game(&self, maker: &Address) -> u32 {
+        self.app.publish(maker, &self.listing(maker), &Origin::Original)
+    }
+    pub fn wait(&self, s: u64) {
         let now = self.env.ledger().timestamp();
         self.env.ledger().set_timestamp(now + s);
     }
-    fn nothing_is_left_over(&self) {
+    pub fn nothing_is_left_over(&self) {
         assert_eq!((self.xlm.balance(&self.till.address), self.dollar.balance(&self.app.address)), (0, 0));
         assert_eq!(self.dollar.balance(&self.till.address), 0);
     }

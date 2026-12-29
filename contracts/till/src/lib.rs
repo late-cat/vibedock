@@ -12,6 +12,8 @@ use soroban_sdk::{
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod random;
 
 #[contractclient(name = "AppClient")]
 pub trait App {
