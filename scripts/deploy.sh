@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Puts Playsplit on Stellar testnet and writes the addresses to site/src/deployment.json.
+# Puts VibeDock on Stellar testnet and writes the addresses to site/src/deployment.json.
 # Needs stellar CLI 30+, Rust with the wasm32v1-none target, and a funded testnet identity:
-#   stellar keys generate playsplit-admin --network testnet --fund
+#   stellar keys generate vibedock-admin --network testnet --fund
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ADMIN=${ADMIN:-playsplit-admin}
+ADMIN=${ADMIN:-vibedock-admin}
 CODE=${CODE:-tUSD}            # a new code is needed for each deployment by the same ADMIN
 PRICE=${PRICE:-50000000}     # 5 test dollars (7 decimals)
 FEE_BPS=${FEE_BPS:-500}      # 5%
@@ -17,7 +17,7 @@ admin=$(S keys public-key "$ADMIN")
 asset="$CODE:$admin"
 token=$(S contract asset deploy --asset "$asset" --source "$ADMIN" "${NET[@]}" 2>/dev/null || S contract id asset --asset "$asset" "${NET[@]}")
 wasm=target/wasm32v1-none/release
-app=$(S contract deploy --wasm $wasm/playsplit.wasm --source "$ADMIN" "${NET[@]}" -- --admin "$admin" --token "$token" --price "$PRICE" --fee_bps "$FEE_BPS")
+app=$(S contract deploy --wasm $wasm/vibedock.wasm --source "$ADMIN" "${NET[@]}" -- --admin "$admin" --token "$token" --price "$PRICE" --fee_bps "$FEE_BPS")
 xlm=$(S contract id asset --asset native "${NET[@]}")
 till=$(S contract deploy --wasm $wasm/till.wasm --source "$ADMIN" "${NET[@]}" -- --terms "{\"app\":\"$app\",\"dollar\":\"$token\",\"xlm\":\"$xlm\",\"price\":\"$PRICE\",\"xlm_per_dollar\":\"$XLM_PER_DOLLAR\"}")
 current=$(S contract invoke --id "$token" --source "$ADMIN" "${NET[@]}" --send=no -- admin | tr -d '"')

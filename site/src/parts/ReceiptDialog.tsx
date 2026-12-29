@@ -13,7 +13,7 @@ export function ReceiptDialog({ receipt, games, onClose }: { receipt: Receipt; g
       <h2 id="receipt-title" className="text-3xl">Paid. Here is where your {dollars(receipt.paid)} went.</h2>
       <p className="mt-2 text-quiet">You bought the pass for {PASS_XLM} test XLM. Makers can take their part out as XLM right away.</p>
       <SplitBar shares={receipt.shares} games={games} className="mt-6" />
-      <p className="mt-3 flex border-t-2 border-dashed border-line pt-3 text-sm text-quiet">Playsplit fee<span className="ml-auto tabular-nums">{dollars(receipt.fee)}</span></p>
+      <p className="mt-3 flex border-t-2 border-dashed border-line pt-3 text-sm text-quiet">VibeDock fee<span className="ml-auto tabular-nums">{dollars(receipt.fee)}</span></p>
       <div className="mt-6 flex flex-wrap gap-3">
         <LinkButton href={txUrl(receipt.tx)} target="_blank" rel="noreferrer">See it on Stellar</LinkButton>
         <Button look="plain" onClick={() => ref.current?.close()}>Done</Button>

@@ -40,8 +40,8 @@ export const safeUrl = (url: string): string | null => {
   } catch { return null; }
 };
 export const coverUrl = (url: string): string | null => {
-  const own = url.match(/^https:\/\/playsplit-beige\.vercel\.app(\/covers\/[\w.-]+)$/);
+  const own = url.match(/^https:\/\/vibedock-games\.vercel\.app(\/covers\/[\w.-]+)$/);
   return own ? own[1] : safeUrl(url);
 };
 /** The launch games keep a short gameplay loop next to their cover: covers/skywake.jpg and covers/skywake.mp4. */
-export const clipUrl = (cover: string): string | null => (cover.startsWith('https://playsplit-beige.vercel.app/covers/') ? coverUrl(cover)?.replace(/\.jpg$/, '.mp4') ?? null : null);
+export const clipUrl = (cover: string): string | null => (cover.startsWith('https://vibedock-games.vercel.app/covers/') ? coverUrl(cover)?.replace(/\.jpg$/, '.mp4') ?? null : null);

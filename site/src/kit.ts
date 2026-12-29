@@ -6,7 +6,7 @@ export type KitReport = { playing: boolean; owner: string | null };
 export function readKit(data: unknown): KitReport | null {
   if (typeof data !== 'object' || !data) return null;
   const d = data as Record<string, unknown>;
-  if (d.source !== 'playsplit-kit') return null;
+  if (d.source !== 'vibedock-kit') return null;
   return { playing: d.playing === true, owner: typeof d.owner === 'string' && d.owner ? d.owner : null };
 }
 

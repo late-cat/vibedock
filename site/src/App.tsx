@@ -64,10 +64,10 @@ function WalletButton({ here }: { here: boolean }) {
 const Footer = () => (
   <footer className="mt-24 border-t-2 border-ink bg-white">
     <div className="mx-auto flex w-[min(92vw,70rem)] flex-wrap gap-x-8 gap-y-3 py-10 text-sm text-quiet">
-      <p className="mr-auto max-w-md">Playsplit runs on Stellar testnet. The XLM and the dollars here are test money with no real value.</p>
+      <p className="mr-auto max-w-md">VibeDock runs on Stellar testnet. The XLM and the dollars here are test money with no real value.</p>
       <Out href={contractUrl(deployment.app)}>Contract</Out>
       <a href="#/numbers" className="inline-block py-2.5 font-semibold text-violet-deep underline decoration-2 underline-offset-2">Open numbers</a>
-      <Out href="https://github.com/late-cat/playsplit">Source</Out>
+      <Out href="https://github.com/late-cat/vibedock">Source</Out>
       <a href="/agent.md" className="inline-block py-2.5 font-semibold text-violet-deep underline decoration-2 underline-offset-2">Publishing guide</a>
     </div>
   </footer>

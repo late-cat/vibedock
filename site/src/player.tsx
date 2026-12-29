@@ -3,9 +3,9 @@ import { Account, listGames, readPass, type Game, type Pass } from './chain';
 import { signIn, walletById, walletError, type WalletId } from './wallets';
 import { splitPass, type Share } from './split';
 
-const KEY = 'playsplit.key';
-const WALLET = 'playsplit.wallet';
-const PENDING = 'playsplit.pending';
+const KEY = 'vibedock.key';
+const WALLET = 'vibedock.wallet';
+const PENDING = 'vibedock.pending';
 /** Ledger time runs a few seconds behind the clock; the contract refuses playtime that is ahead of it. */
 const LEDGER_LAG = 10;
 

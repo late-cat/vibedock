@@ -43,7 +43,7 @@ export function WalletDialog() {
           {WALLETS.map(w => {
             const busy = step?.id === w.id;
             const missing = installed[w.id] === false;
-            const about = busy ? (step.at === 'address' ? `Approve Playsplit in ${w.name}` : `Now sign the message in ${w.name}`) : missing ? 'Not installed in this browser' : w.about;
+            const about = busy ? (step.at === 'address' ? `Approve VibeDock in ${w.name}` : `Now sign the message in ${w.name}`) : missing ? 'Not installed in this browser' : w.about;
             const row = 'flex w-full items-center gap-4 rounded-2xl border-2 border-ink bg-white p-3 text-left transition-colors hover:bg-amber disabled:hover:bg-white';
             const inside = (
               <>

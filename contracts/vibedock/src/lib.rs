@@ -1,5 +1,5 @@
 #![no_std]
-//! Playsplit: a player's pass pays only the games that player actually played.
+//! VibeDock: a player's pass pays only the games that player actually played.
 //!
 //! 1. A pass is bought with a token held by this contract.
 //! 2. At the end of a session the player signs how long they played (`log_play`).
@@ -204,10 +204,10 @@ pub struct Withdrawn {
 }
 
 #[contract]
-pub struct Playsplit;
+pub struct VibeDock;
 
 #[contractimpl]
-impl Playsplit {
+impl VibeDock {
     pub fn __constructor(env: Env, admin: Address, token: Address, price: i128, fee_bps: u32) {
         if price <= 0 || fee_bps > MAX_FEE_BPS {
             panic_with_error!(&env, Error::BadConfig);

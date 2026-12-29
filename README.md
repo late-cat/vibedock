@@ -1,18 +1,18 @@
 <div align="center">
 
-<h1><img src="docs/media/logo.svg" width="330" alt="Playsplit" /></h1>
+<h1><img src="docs/media/logo.svg" width="330" alt="VibeDock" /></h1>
 
 **Your AI built the game. Now it can get paid.**
 
 A home for web games where one player pass pays the games they actually play, split by time, on Stellar.
 
-[![Checks](https://github.com/late-cat/playsplit/actions/workflows/checks.yml/badge.svg)](https://github.com/late-cat/playsplit/actions/workflows/checks.yml)
+[![Checks](https://github.com/late-cat/vibedock/actions/workflows/checks.yml/badge.svg)](https://github.com/late-cat/vibedock/actions/workflows/checks.yml)
 
 ### [▶ Open the live site](https://playsplit-beige.vercel.app)
 
 No wallet and no sign-up needed. Runs on Stellar **testnet**, with test money that has no value.
 
-<a href="https://playsplit-beige.vercel.app"><img src="docs/media/home.jpg" width="880" alt="The Playsplit home page: Your AI built the game. Now it can get paid." /></a>
+<a href="https://playsplit-beige.vercel.app"><img src="docs/media/home.jpg" width="880" alt="The VibeDock home page: Your AI built the game. Now it can get paid." /></a>
 
 </div>
 
@@ -20,9 +20,9 @@ No wallet and no sign-up needed. Runs on Stellar **testnet**, with test money th
 
 **An AI can copy a web game in a minute. So we made the copy pay the original.**
 
-<img src="docs/media/remix.svg" width="100%" alt="A player pays 20 XLM. The five dollar pass pays 25 cents to Playsplit, 3 dollars 80 to Night Shift, the remix that was played, and 95 cents to Orbit Hop, its original" />
+<img src="docs/media/remix.svg" width="100%" alt="A player pays 20 XLM. The five dollar pass pays 25 cents to VibeDock, 3 dollars 80 to Night Shift, the remix that was played, and 95 cents to Orbit Hop, its original" />
 
-This is one real pass, and [you can check it on Stellar](https://stellar.expert/explorer/testnet/tx/5c6649d6cdd5ab2f2612a19d07ca0db65cde65b59a11d6000e89464a15df7432).
+This is one real pass, and [you can check it on Stellar](https://stellar.expert/explorer/testnet/tx/f82a1ae057a77987b44d36ea1ad8aec9c2105ce8625b321dc4f4f61d7bca2204).
 The player only opened Night Shift. The game it was made from got paid in the same transaction.
 
 - **A copy earns nothing here.** The game itself names its owner, so when somebody else lists it as new, the site stops counting.
@@ -31,7 +31,7 @@ The player only opened Night Shift. The game it was made from got paid in the sa
 - **It works down a line.** A remix of a remix pays its parent, and the parent pays the original out of that.
 - **It is paid by real playtime.** Nobody buys the game, and nobody has to report sales or send an invoice.
 
-| | Ads | Buying each game | Subscription catalogues | **Playsplit** |
+| | Ads | Buying each game | Subscription catalogues | **VibeDock** |
 | --- | --- | --- | --- | --- |
 | Who decides what a maker gets | The ad network | The price tag | Usually a private deal | **The player's own minutes** |
 | Where one player's money goes | They pay nothing | To the store and one maker | Into a shared pot | **Only to the games that player opened** |
@@ -50,12 +50,12 @@ purchases counted in its own coins. We looked for all of these together and did 
 
 | Problem | What we did | Where |
 | --- | --- | --- |
-| The original could raise its royalty while a remixer is signing | The remixer signs the exact percent. If it moved, the contract refuses | [`check_terms`](contracts/playsplit/src/lib.rs) |
-| A pass could grow too big to pay out, and lock its money | At most 8 games, lines of 3 and teams of 4. A test settles the largest possible pass and measures it | [`the_largest_pass_can_be_settled`](contracts/playsplit/src/test.rs) |
-| Rounding could create or lose money | The last share takes the remainder. A test runs 25 passes through uneven teams and remixes, to the last unit | [`no_money_is_made_or_lost`](contracts/playsplit/src/test.rs) |
+| The original could raise its royalty while a remixer is signing | The remixer signs the exact percent. If it moved, the contract refuses | [`check_terms`](contracts/vibedock/src/lib.rs) |
+| A pass could grow too big to pay out, and lock its money | At most 8 games, lines of 3 and teams of 4. A test settles the largest possible pass and measures it | [`the_largest_pass_can_be_settled`](contracts/vibedock/src/test.rs) |
+| Rounding could create or lose money | The last share takes the remainder. A test runs 25 passes through uneven teams and remixes, to the last unit | [`no_money_is_made_or_lost`](contracts/vibedock/src/test.rs) |
 | A wallet window in the middle of a game | The wallet signs once and pays. A browser key signs playtime, and can only spend that pass | [`buy_pass`](contracts/till/src/lib.rs) |
-| Players could claim hours they never played | The contract refuses more seconds than have really passed, over all games together | [`log_play`](contracts/playsplit/src/lib.rs) |
-| Farming your own game | A pass never pays out more than was paid in, so it costs the 5% fee every time | [`farming_your_own_game_loses_the_fee`](contracts/playsplit/src/test.rs) |
+| Players could claim hours they never played | The contract refuses more seconds than have really passed, over all games together | [`log_play`](contracts/vibedock/src/lib.rs) |
+| Farming your own game | A pass never pays out more than was paid in, so it costs the 5% fee every time | [`farming_your_own_game_loses_the_fee`](contracts/vibedock/src/test.rs) |
 
 ## Games to try
 
@@ -69,7 +69,7 @@ And two small ones that show remixing: [Orbit Hop](https://playsplit-beige.verce
 
 ## How it works
 
-<img src="docs/media/split.svg" width="100%" alt="A five dollar pass goes to Playsplit, which keeps 5 percent and splits the rest between three games by the time played in each" />
+<img src="docs/media/split.svg" width="100%" alt="A five dollar pass goes to VibeDock, which keeps 5 percent and splits the rest between three games by the time played in each" />
 
 1. **Buy a pass.** It costs 20 test XLM and holds $5. The contract keeps the money, not us.
 2. **Play anything.** The site counts seconds while the game says it is being played, and the player signs them onto the pass. The
@@ -87,7 +87,7 @@ signs the playtime, so no wallet window interrupts a game, and that key can only
 
 ## Who it is for
 
-Making a web game now takes days. Getting paid for one still means ads, a store, or a publisher. Playsplit is for the solo makers and
+Making a web game now takes days. Getting paid for one still means ads, a store, or a publisher. VibeDock is for the solo makers and
 small teams in that gap, including people whose coding agent wrote the game. Copy one line to the agent and it reads
 [`agent.md`](site/public/agent.md), adds the kit and fills in the listing. The maker checks it and presses Publish.
 
@@ -118,7 +118,7 @@ small teams in that gap, including people whose coding agent wrote the game. Cop
 You need Node 22.12 or newer. The contracts are already on testnet, so there are no keys and no settings.
 
 ```sh
-git clone https://github.com/late-cat/playsplit && cd playsplit/site && npm install && npm run dev
+git clone https://github.com/late-cat/vibedock && cd vibedock/site && npm install && npm run dev
 ```
 
 Open http://127.0.0.1:5199 and press **Play on test money**. To use your own wallet, press **Connect wallet**: Varial (formerly
@@ -136,7 +136,7 @@ Freighter), xBull and Albedo work, set to Test Net.
 
 ```
 contracts/
-  playsplit/      listings, passes, playtime, the split, royalties, withdrawals
+  vibedock/       listings, passes, playtime, the split, royalties, withdrawals
   till/           testnet only: XLM becomes a pass, earnings become XLM
 site/
   public/kit.js   the one file a game adds
@@ -153,14 +153,14 @@ scripts/          deploy the contracts, list the launch games
 
 | | |
 | --- | --- |
-| Playsplit contract | [`CASFYHPM…NIPSIAXF`](https://stellar.expert/explorer/testnet/contract/CASFYHPMJT7ZWLAHS267AXENYDWUBQLHG5KCWDTI5MNGDPMVNIPSIAXF) |
-| Till contract | [`CBRO5OQD…JIBRCYDY`](https://stellar.expert/explorer/testnet/contract/CBRO5OQDMOASJLKAF57BY6IK5ZRNEJTSDFSIZMJYFLOEULZFJIBRCYDY) |
-| A remix pays its original | [`5c6649d6…`](https://stellar.expert/explorer/testnet/tx/5c6649d6cdd5ab2f2612a19d07ca0db65cde65b59a11d6000e89464a15df7432) |
-| One account pays 20 XLM, another key plays | [`00474ffa…`](https://stellar.expert/explorer/testnet/tx/00474ffa7440b518027bd100a2e3ebabc430069d7cc516e2858c5f89a8d74564) |
-| A maker takes $9.50 out as 38 XLM | [`f05aca14…`](https://stellar.expert/explorer/testnet/tx/f05aca1450acf31f1bf9673ac8cd4df7677116978a3ff65dc3d1628f39c7cac8) |
+| VibeDock contract | [`CBZXAJ3T…4U4HJW7C`](https://stellar.expert/explorer/testnet/contract/CBZXAJ3TUK5SN5SJCC3LKC2NV2MGUNQ6PHEX4OCYAD4UT2VS4U4HJW7C) |
+| Till contract | [`CAB5JSYX…DD3G4BAJ`](https://stellar.expert/explorer/testnet/contract/CAB5JSYX3OOF4QUYQVO7TJ5DSRXWIW5IH4FDYTQYOLCS4XWADD3G4BAJ) |
+| A remix pays its original | [`f82a1ae0…`](https://stellar.expert/explorer/testnet/tx/f82a1ae057a77987b44d36ea1ad8aec9c2105ce8625b321dc4f4f61d7bca2204) |
+| One account pays 20 XLM, another key plays | [`3375029a…`](https://stellar.expert/explorer/testnet/tx/3375029a249bdecaa9d3c3f87421aa6be1445d11d54f330989eaf3ddce7a03b3) |
+| A maker takes $9.50 out as 38 XLM | [`d3dbab33…`](https://stellar.expert/explorer/testnet/tx/d3dbab33dbeb724fb39a2a6f8f4d8d645ed605091dbba415769c6ca55c52ec78) |
 | The pass in the receipt above | [`6e68fd5a…`](https://stellar.expert/explorer/testnet/tx/6e68fd5ad3ef4abe98f7b0797e97cc8227df881eb23c2872ccb9071b75dd66a1) |
 
-`stellar contract build` gives the same bytes as the deployed contracts. SHA-256: `53202bb1…2f4a69d4` (playsplit) and
+`stellar contract build` gives the same bytes as the deployed contracts. SHA-256: `5a9cad24…8c3ecb10` (vibedock) and
 `598be60b…9e01e86ce` (till).
 
 ### Stellar features it leans on
@@ -193,7 +193,7 @@ To deploy your own: `scripts/deploy.sh`, then `scripts/seed.sh`, then `site/scri
 
 Everything in this repository. The three launch games, [Skywake](https://skywake.pages.dev),
 [Jungle Sniper](https://jungle-sniper.pages.dev) and [Emberwing](https://emberwing-9pe.pages.dev), are earlier work by the same
-author and live in their own repositories. Only their Playsplit kit hook is new.
+author and live in their own repositories. Only their VibeDock kit hook is new.
 
 ## Licence
 

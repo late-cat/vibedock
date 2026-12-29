@@ -11,7 +11,7 @@
 <script src="../kit.js"></script>
 <script>
 // Night Shift, a remix of ../orbit-hop by Bapi Mondal. MIT licence. The planets drift, the ship is quicker, the sun is down.
-// The kit below still names the original's owner. Playsplit accepts that because the listing pays the original.
+// The kit below still names the original's owner. VibeDock accepts that because the listing pays the original.
 const RULES = {
   title: 'Night Shift', hint: 'Same leap, but now the planets drift.',
   paper: '#17142b', ink: '#e9e5ff', planets: ['#4c3fb5', '#a63f7c', '#2b7a78', '#b8623c'],
@@ -107,6 +107,6 @@ function frame(now) {
   draw(); requestAnimationFrame(frame);
 }
 reset(); requestAnimationFrame(frame);
-window.Playsplit?.init({ owner: 'GAD5IUU4QR2JX5CIK7GUEQEPIXTQ43PS3RMPD5NSCVICUQ2ZCE6UUV32', isPlaying: () => game.state === 'playing' });
+window.VibeDock?.init({ owner: 'GAD5IUU4QR2JX5CIK7GUEQEPIXTQ43PS3RMPD5NSCVICUQ2ZCE6UUV32', isPlaying: () => game.state === 'playing' });
 </script>
 </html>

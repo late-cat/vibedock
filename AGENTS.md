@@ -1,6 +1,6 @@
 # Working in this repository
 
-To publish a game **on** Playsplit, read `site/public/agent.md` instead. This file is for changing Playsplit itself.
+To publish a game **on** VibeDock, read `site/public/agent.md` instead. This file is for changing VibeDock itself.
 
 - Contracts: Rust with `soroban-sdk`. Run `cargo test` after any change. Money rules live in `settle`; a change there needs a test
   showing that what goes in equals what comes out.

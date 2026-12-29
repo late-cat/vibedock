@@ -29,7 +29,7 @@ test('only https links from other sites are opened', () => {
 });
 
 test('clips exist only for the launch covers', () => {
-  assert.equal(clipUrl('https://playsplit-beige.vercel.app/covers/skywake.jpg'), '/covers/skywake.mp4');
+  assert.equal(clipUrl('https://vibedock-games.vercel.app/covers/skywake.jpg'), '/covers/skywake.mp4');
   assert.equal(clipUrl('https://example.com/covers/skywake.jpg'), null);
   assert.equal(coverUrl('https://example.com/a.jpg'), 'https://example.com/a.jpg');
 });
@@ -66,14 +66,14 @@ test('only a real address can be given a share', () => {
 });
 
 test('a game that names its owner cannot be claimed by another listing', () => {
-  const say = (owner?: unknown) => readKit({ source: 'playsplit-kit', version: 2, playing: true, owner });
+  const say = (owner?: unknown) => readKit({ source: 'vibedock-kit', version: 2, playing: true, owner });
   assert.equal(claimOf('GMAKER', say('GMAKER')), 'verified');
   assert.equal(claimOf('GTHIEF', say('GMAKER')), 'taken');
   assert.equal(claimOf('GMAKER', say()), 'unclaimed');
   assert.equal(claimOf('GMAKER', say({ not: 'text' })), 'unclaimed');
   assert.equal(claimOf('GMAKER', null), 'unclaimed');
   assert.equal(readKit({ source: 'something else', playing: true }), null);
-  assert.equal(readKit('playsplit-kit'), null);
+  assert.equal(readKit('vibedock-kit'), null);
 });
 
 test('a maker sees real totals and gets a spreadsheet that runs no formulas', () => {
@@ -98,7 +98,7 @@ test('a remix pays its whole line exactly as the contract does', () => {
 });
 
 test('a copy earns nothing as a new game, and earns as a remix', () => {
-  const kit = readKit({ source: 'playsplit-kit', playing: true, owner: 'GMAKER' });
+  const kit = readKit({ source: 'vibedock-kit', playing: true, owner: 'GMAKER' });
   assert.equal(claimOf('GCOPIER', kit), 'taken');
   assert.equal(claimOf('GCOPIER', kit, ['GMAKER']), 'remix');
   assert.equal(claimOf('GCOPIER', kit, ['GOTHER']), 'taken');
@@ -115,7 +115,7 @@ test('royalties are counted once on each side', () => {
 });
 
 test('a listing can start from a GitHub repository', () => {
-  assert.equal(repoOf('https://github.com/late-cat/playsplit/tree/main'), 'late-cat/playsplit');
+  assert.equal(repoOf('https://github.com/late-cat/vibedock/tree/main'), 'late-cat/vibedock');
   assert.equal(repoOf('github.com/a/b.git'), 'a/b');
   assert.equal(repoOf('https://evil.com/github.com/a/b'), null);
   const repo = { name: 'orbit-hop', description: null, homepage: '', has_pages: true, html_url: 'https://github.com/Me/orbit-hop', owner: { login: 'Me' } };

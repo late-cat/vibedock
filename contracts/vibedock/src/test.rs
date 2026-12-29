@@ -13,7 +13,7 @@ const START: u64 = 1_800_000_000;
 
 struct World {
     env: Env,
-    app: PlaysplitClient<'static>,
+    app: VibeDockClient<'static>,
     token: TokenClient<'static>,
     admin: Address,
 }
@@ -24,8 +24,8 @@ fn world() -> World {
     env.ledger().set_timestamp(START);
     let admin = Address::generate(&env);
     let asset = env.register_stellar_asset_contract_v2(admin.clone()).address();
-    let id = env.register(Playsplit, (admin.clone(), asset.clone(), PRICE, FEE_BPS));
-    World { app: PlaysplitClient::new(&env, &id), token: TokenClient::new(&env, &asset), admin, env }
+    let id = env.register(VibeDock, (admin.clone(), asset.clone(), PRICE, FEE_BPS));
+    World { app: VibeDockClient::new(&env, &id), token: TokenClient::new(&env, &asset), admin, env }
 }
 
 impl World {

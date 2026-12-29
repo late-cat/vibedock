@@ -1,6 +1,6 @@
 import { CopyButton } from './CopyButton';
 
-export function AgentPrompt({ task = 'publish this game on Playsplit' }: { task?: string }) {
+export function AgentPrompt({ task = 'publish this game on VibeDock' }: { task?: string }) {
   const text = `Read ${location.origin}/agent.md and ${task}.`;
   return (
     <div className="self-center rounded-3xl border-2 border-white/80 bg-black/30 p-6">

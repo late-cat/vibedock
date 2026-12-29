@@ -8,7 +8,7 @@ import { Button } from './ui';
 
 type State = 'yes' | 'no' | 'waiting';
 
-/** Runs a game exactly as players will get it, and shows what Playsplit hears from it, before anything is signed. */
+/** Runs a game exactly as players will get it, and shows what VibeDock hears from it, before anything is signed. */
 export function TestRun({ url, owner, paidOwners }: { url: string | null; owner?: string; paidOwners: string[] }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [running, setRunning] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export function TestRun({ url, owner, paidOwners }: { url: string | null; owner?
   }, [report]);
 
   const claim = claimOf(owner, spoken ? { playing: false, owner: named } : null, paidOwners);
-  const snippet = `<script src="/kit.js"></script>\n<script>\n  Playsplit.init({\n    owner: '${owner ?? 'YOUR_ADDRESS'}',\n    isPlaying: () => game.state === 'playing',\n  });\n</script>`;
+  const snippet = `<script src="/kit.js"></script>\n<script>\n  VibeDock.init({\n    owner: '${owner ?? 'YOUR_ADDRESS'}',\n    isPlaying: () => game.state === 'playing',\n  });\n</script>`;
   return (
     <section className="rounded-3xl border-2 border-ink bg-white p-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -37,7 +37,7 @@ export function TestRun({ url, owner, paidOwners }: { url: string | null; owner?
           <GameFrame ref={frame} url={running} title="Your game, test run" className="mt-4 aspect-video w-full rounded-2xl bg-ink" />
           <p className="mt-3 text-sm">If the box stays empty or shows an error, your host does not allow the game to be framed. Remove its <code>X-Frame-Options</code> header.</p>
           <ul className="mt-3 grid gap-2 text-sm" aria-live="polite">
-            <Line state={spoken ? 'yes' : 'waiting'}>{spoken ? 'The kit is talking to Playsplit' : 'Waiting for the kit. Without it, time counts while the game has focus'}</Line>
+            <Line state={spoken ? 'yes' : 'waiting'}>{spoken ? 'The kit is talking to VibeDock' : 'Waiting for the kit. Without it, time counts while the game has focus'}</Line>
             <Line state={seen.playing ? 'yes' : 'waiting'}>{seen.playing ? 'It said when you were playing' : 'Start a round, and it should say you are playing'}</Line>
             <Line state={seen.stopped ? 'yes' : 'waiting'}>{seen.stopped ? 'It said when you were not playing' : 'Open a menu or pause, and it should say you stopped'}</Line>
             <Line state={claim === 'verified' || claim === 'remix' ? 'yes' : claim === 'taken' ? 'no' : 'waiting'}>{claim === 'verified' ? 'It names you as its owner' : claim === 'remix' ? 'It names the original’s owner, who your remix pays' : claim === 'taken' ? `It names ${short(named!)} as its owner, not you. Its playtime would not count, unless you publish it as a remix of that game` : 'It names no owner yet, so somebody else could list it too'}</Line>

@@ -91,7 +91,7 @@ const albedo: Wallet = {
 /** The wallet signs a short text that moves no money, and the signature is checked here, so the address really is theirs. */
 export async function signIn(wallet: Wallet, address: string): Promise<void> {
   if (!wallet.signMessage) return;
-  const message = `Sign in to Playsplit on Stellar Test Net.\nThis moves no money.\n\nAccount: ${address}\nTime: ${new Date().toISOString()}`;
+  const message = `Sign in to VibeDock on Stellar Test Net.\nThis moves no money.\n\nAccount: ${address}\nTime: ${new Date().toISOString()}`;
   const signature = await wallet.signMessage(message, address);
   if (signature !== null && !provesAddress(message, signature, address)) throw new WalletError('account', `${wallet.name} signed with a different account. Pick the account you want in the wallet and try again.`);
 }

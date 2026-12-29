@@ -24,7 +24,7 @@ const QUESTIONS = [
   ['Can somebody else list my game?', 'Anyone can list a link, but your game can name you as its owner through the kit. This site then stops counting playtime for every other listing of it.'],
   ['What if a copy hides where it came from?', 'Whoever copies a game can also delete the line that names its maker. No website can prevent that. But listing it as a remix is one click, keeps most of the money, and puts both games on each other’s page.'],
   ['What can a listed game do to me?', 'It runs in a closed frame. It cannot reach your wallet or this page, send you to another address, or use your camera or microphone.'],
-  ['What does it cost a maker?', 'Listing is free and needs no approval. Playsplit keeps 5% of each settled pass.'],
+  ['What does it cost a maker?', 'Listing is free and needs no approval. VibeDock keeps 5% of each settled pass.'],
 ];
 
 export function Home() {

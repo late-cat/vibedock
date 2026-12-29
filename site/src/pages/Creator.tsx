@@ -47,7 +47,7 @@ export function Creator() {
 
   const download = () => {
     const file = URL.createObjectURL(new Blob([payoutsCsv(rows, mine, me)], { type: 'text/csv' }));
-    Object.assign(document.createElement('a'), { href: file, download: 'playsplit-payouts.csv' }).click();
+    Object.assign(document.createElement('a'), { href: file, download: 'vibedock-payouts.csv' }).click();
     setTimeout(() => URL.revokeObjectURL(file), 1000);
   };
 

@@ -1,7 +1,7 @@
 #![no_std]
 //! Testnet only. Where XLM becomes a pass, and earnings become XLM again.
 //!
-//! Playsplit counts in a dollar token. On mainnet that would be USDC. Testnet has no dollar everybody can get, so this
+//! VibeDock counts in a dollar token. On mainnet that would be USDC. Testnet has no dollar everybody can get, so this
 //! contract issues one, and only against XLM it holds, at a fixed rate. Every test dollar can always be paid out.
 
 use soroban_sdk::{

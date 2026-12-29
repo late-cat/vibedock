@@ -1,7 +1,7 @@
 extern crate std;
 
 use super::*;
-use playsplit::{Listing, Origin, Playsplit, PlaysplitClient, Split};
+use vibedock::{Listing, Origin, VibeDock, VibeDockClient, Split};
 use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::{vec, String};
 
@@ -11,7 +11,7 @@ const RATE: i128 = 4;
 struct World {
     env: Env,
     till: TillClient<'static>,
-    app: PlaysplitClient<'static>,
+    app: VibeDockClient<'static>,
     dollar: TokenClient<'static>,
     xlm: TokenClient<'static>,
     admin: Address,
@@ -24,13 +24,13 @@ fn world() -> World {
     let admin = Address::generate(&env);
     let asset = || env.register_stellar_asset_contract_v2(admin.clone()).address();
     let (dollar, xlm) = (asset(), asset());
-    let app = env.register(Playsplit, (admin.clone(), dollar.clone(), PRICE, 500u32));
+    let app = env.register(VibeDock, (admin.clone(), dollar.clone(), PRICE, 500u32));
     let terms = Terms { app: app.clone(), dollar: dollar.clone(), xlm: xlm.clone(), price: PRICE, xlm_per_dollar: RATE };
     let id = env.register(Till, (terms,));
     StellarAssetClient::new(&env, &dollar).set_admin(&id);
     World {
         till: TillClient::new(&env, &id),
-        app: PlaysplitClient::new(&env, &app),
+        app: VibeDockClient::new(&env, &app),
         dollar: TokenClient::new(&env, &dollar),
         xlm: TokenClient::new(&env, &xlm),
         admin,

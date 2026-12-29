@@ -73,7 +73,7 @@
   from { opacity: 0; transform: translateX(-12px); }
 }
 
-/* then "split" opens along its middle, a pass split three ways runs through the gap, and it closes */
+/* then the second half of the name opens along its middle, a pass split three ways runs through the gap, and it closes */
 .word-split { display: inline-block; position: relative; animation: word-hide 1.9s step-end 2.9s; }
 .word-half, .word-cut { position: absolute; opacity: 0; animation: 1.9s 2.9s; will-change: transform; }
 .word-half { inset: 0; font-style: normal; color: var(--color-ink); animation-name: word-half; }
