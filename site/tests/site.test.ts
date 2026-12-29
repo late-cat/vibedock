@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { explain, isAddress, type Game, type Payout } from '../src/chain';
+import { allPasses, onTheWay, passesOf, playByDay, visitsTo, visitStats } from '../src/activity';
+import { explain, isAddress, type ChainEvent, type Game, type Payout } from '../src/chain';
 import { clipUrl, coverUrl, dollars, duration, repoOf, safeUrl } from '../src/format';
 import { claimOf, readKit } from '../src/kit';
 import { readFileSync } from 'node:fs';
 import { listingFrom } from '../src/github';
 import { ancestors, canRemix, payLine } from '../src/lineage';
 import { shelve, type Kind, type Sort } from '../src/shelf';
-import { gameStats, makerStats, payoutsCsv, playerPasses, totals } from '../src/stats';
+import { gameStats, makerStats, payoutsCsv, totals } from '../src/stats';
 import { splitPass } from '../src/split';
 import { Keypair } from '@stellar/stellar-sdk';
 import { provesAddress, walletError, WalletError } from '../src/wallets';
@@ -151,9 +152,35 @@ test('a maker sees their own part of all their games, day by day', () => {
   assert.deepEqual([s.players, s.seconds, s.days.length], [2, 20, 7]);
 });
 
-test('a player sees each pass they settled once, with every game on it', () => {
-  const row = (tx: string, game: number, seconds: number, more: Partial<Payout> = {}): Payout => ({ game, player: 'P', seconds, amount: BigInt(seconds), tx, at: '2026-12-29T00:00:00Z', ...more });
-  const passes = playerPasses([row('new', 5, 10), row('new', 4, 0, { from: 5, player: '' }), row('new', 1, 30), row('other', 1, 9, { player: 'Q' }), row('old', 2, 5)], 'P');
-  assert.deepEqual(passes.map(p => [p.tx, p.shares.map(s => s.game)]), [['new', [1, 5]], ['old', [2]]]);
-  assert.deepEqual(playerPasses([row('x', 1, 1, { player: '' })], ''), []);
+const at = (minute: number) => ({ at: new Date(Date.parse('2026-12-29T00:00:00Z') + minute * 60_000).toISOString(), tx: `t${minute}` });
+const story: ChainEvent[] = [
+  { kind: 'opened', player: 'KEY', payer: 'WALLET', paid: 50_000_000n, ...at(0) },
+  { kind: 'played', player: 'KEY', game: 1, seconds: 120, ...at(2) },
+  { kind: 'played', player: 'KEY', game: 1, seconds: 120, ...at(4) },
+  { kind: 'played', player: 'KEY', game: 2, seconds: 60, ...at(6) },
+  { kind: 'paid', player: 'KEY', game: 1, seconds: 240, amount: 38_000_000n, ...at(7) },
+  { kind: 'paid', player: 'KEY', game: 2, seconds: 60, amount: 9_500_000n, ...at(7) },
+  { kind: 'settled', player: 'KEY', refund: 0n, ...at(7) },
+  { kind: 'opened', player: 'OTHER', payer: 'WALLET', paid: 50_000_000n, ...at(8) },
+  { kind: 'played', player: 'OTHER', game: 2, seconds: 60, ...at(30) },
+  { kind: 'opened', player: 'STRANGER', payer: 'STRANGER', paid: 50_000_000n, ...at(31) },
+  { kind: 'settled', player: 'STRANGER', refund: 50_000_000n, ...at(32) },
+];
+
+test('a player sees every pass of their browser, and with a wallet every pass it paid for', () => {
+  assert.deepEqual(passesOf(story, 'KEY').map(p => [p.tx, p.shares.map(s => s.game)]), [['t7', [1, 2]]]);
+  assert.deepEqual(passesOf(story, 'KEY', 'WALLET').map(p => [p.player, !!p.settledAt]), [['OTHER', false], ['KEY', true]]);
+  assert.deepEqual(passesOf(story), []);
+  assert.equal(allPasses(story)[0].refunded, true);
+});
+
+test('saves close together are one visit, and open passes show what is on the way', () => {
+  const visits = visitsTo(story, new Set([1, 2]));
+  assert.deepEqual(visits.map(v => [v.player, v.game, v.seconds]), [['OTHER', 2, 60], ['KEY', 2, 60], ['KEY', 1, 240]]);
+  assert.deepEqual(visitStats(visits), { visits: 3, players: 2, seconds: 360, average: 120, cameBack: 1 });
+  const games = [made(1, null), made(2, { game: 1, bps: 2_000 })];
+  // only the pass that is still open, after the 5% fee, with a fifth going up to game 1
+  assert.deepEqual(onTheWay(story, games, 'G2'), { amount: 38_000_000n, passes: 1 });
+  assert.deepEqual(onTheWay(story, games, 'G1'), { amount: 9_500_000n, passes: 1 });
+  assert.deepEqual(playByDay(story, e => e.game === 2, Date.parse('2026-12-29T12:00:00Z')).at(-1), { day: '2026-12-29', seconds: 120, players: 2 });
 });

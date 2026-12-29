@@ -1,5 +1,4 @@
 import type { Game, Payout } from './chain';
-import type { Share } from './split';
 
 export const shareOf = (game: Game, address: string) => game.splits.filter(s => s.to === address).reduce((n, s) => n + s.bps, 0);
 
@@ -20,12 +19,14 @@ export function gameStats(payouts: Payout[], game: number) {
 }
 
 const DAY = 86_400_000;
+/** The last seven days, oldest first, as 2026-12-29. */
+export const lastDays = (now = Date.now()) => Array.from({ length: 7 }, (_, i) => new Date(now - (6 - i) * DAY).toISOString().slice(0, 10));
 
 /** One person's part of what all their games earned, over the last seven days: in total, by day, and from how many players. */
 export function makerStats(payouts: Payout[], games: Game[], address: string, now = Date.now()) {
   const share = new Map(games.map(g => [g.id, BigInt(shareOf(g, address))]));
   const part = (id: number | undefined, amount: bigint) => (amount * (share.get(id ?? 0) ?? 0n)) / 10_000n;
-  const days = Array.from({ length: 7 }, (_, i) => ({ day: new Date(now - (6 - i) * DAY).toISOString().slice(0, 10), amount: 0n }));
+  const days = lastDays(now).map(day => ({ day, amount: 0n }));
   const players = new Set<string>();
   let seconds = 0, total = 0n;
   for (const p of payouts) {
@@ -36,18 +37,6 @@ export function makerStats(payouts: Payout[], games: Game[], address: string, no
     if (!p.from && share.has(p.game)) { players.add(p.player); seconds += p.seconds; }
   }
   return { total, days, players: players.size, seconds };
-}
-
-/** The passes one player has settled, newest first, each with what its games got. */
-export function playerPasses(payouts: Payout[], player: string) {
-  const passes = new Map<string, { tx: string; at: string; shares: Share[] }>();
-  for (const p of payouts) {
-    if (p.from || !player || p.player !== player) continue;
-    const pass = passes.get(p.tx) ?? { tx: p.tx, at: p.at, shares: [] };
-    pass.shares.push({ game: p.game, seconds: p.seconds, amount: p.amount });
-    passes.set(p.tx, pass);
-  }
-  return [...passes.values()].map(p => ({ ...p, shares: p.shares.sort((a, b) => b.seconds - a.seconds) }));
 }
 
 export function totals(payouts: Payout[]) {
@@ -61,6 +50,7 @@ export function totals(payouts: Payout[]) {
   };
 }
 
+export const csv = (rows: (string | number)[][]) => rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
 /** Titles are written by strangers, so a cell may not start like a spreadsheet formula. */
 const cell = (value: string | number) => {
   const text = String(value);
@@ -68,7 +58,7 @@ const cell = (value: string | number) => {
   const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
-const exact = (units: bigint): number | string => (units < 0n ? Number(units) / 1e7 : `${units / 10_000_000n}.${String(units % 10_000_000n).padStart(7, '0')}`);
+export const exact = (units: bigint): number | string => (units < 0n ? Number(units) / 1e7 : `${units / 10_000_000n}.${String(units % 10_000_000n).padStart(7, '0')}`);
 
 /** Payouts as a spreadsheet, for a maker's own books. A royalty shows once with the game that got it and once, below zero, with the remix that paid it. */
 export function payoutsCsv(payouts: Payout[], games: Game[], address: string): string {
@@ -79,5 +69,5 @@ export function payoutsCsv(payouts: Payout[], games: Game[], address: string): s
     return [[p.at, game.title, kind, p.seconds, exact(amount), share / 100, exact((amount * BigInt(share)) / 10_000n), p.player, p.tx]];
   };
   const rows = payouts.flatMap(p => (p.from ? [...line(p, p.game, 'royalty received', p.amount), ...line(p, p.from, 'royalty paid', -p.amount)] : line(p, p.game, 'play', p.amount)));
-  return [['date', 'game', 'kind', 'seconds played', 'game earned', 'your share now (%)', 'your part', 'player', 'transaction'], ...rows].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+  return csv([['date', 'game', 'kind', 'seconds played', 'game earned', 'your share now (%)', 'your part', 'player', 'transaction'], ...rows]);
 }

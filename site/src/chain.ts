@@ -27,6 +27,10 @@ const horizon = new Horizon.Server(HORIZON);
 /** What a pass costs in XLM, at the till's fixed testnet rate. */
 export const PASS_XLM = deployment.passXlm;
 export const PASS_DOLLARS = 5;
+/** VibeDock's part of a settled pass, for estimates. The contract holds the real one. */
+export const FEE_BPS = 500;
+/** After this long anybody may settle a pass. */
+export const PASS_DAYS = 30;
 
 /** A real Stellar address, checksum included, so a typing slip cannot send a share to nobody. */
 export const isAddress = (s: string) => StrKey.isValidEd25519PublicKey(s) || StrKey.isValidContract(s);
@@ -122,8 +126,26 @@ export const readEarned = async (of: string): Promise<bigint> => (await patientl
 /** The network answers for at most 10,000 ledgers at a time, and keeps about a week. */
 const EVENT_SPAN = 9_000;
 
-/** Payments made to games, newest first, read from the contract's own events: the last half day, or all the network keeps. */
-export async function readPayouts(all = false): Promise<Payout[]> {
+/** Everything the contract has announced, in the order it happened. */
+export type ChainEvent = { at: string; tx: string } & (
+  | { kind: 'opened'; player: string; payer: string; paid: bigint }
+  | { kind: 'played'; player: string; game: number; seconds: number }
+  | { kind: 'paid'; player: string; game: number; seconds: number; amount: bigint }
+  | { kind: 'royalty'; to: number; from: number; amount: bigint }
+  | { kind: 'settled'; player: string; refund: bigint }
+  | { kind: 'withdrawn'; of: string; amount: bigint });
+
+const PAYMENTS = ['game_paid', 'royalty_paid'], REST = ['played', 'pass_opened', 'settled', 'withdrawn'];
+const topic = (name: string) => [xdr.ScVal.scvSymbol(name).toXDR('base64'), ...Array(name === 'played' || PAYMENTS.includes(name) ? 2 : 1).fill('*')];
+
+/** Payments made to games, newest first: from the last half day, or from all the network keeps. */
+export const readPayouts = async (all = false) => payoutsIn(await readEvents(all, PAYMENTS));
+
+export const payoutsIn = (events: ChainEvent[]): Payout[] => events.flatMap((e): Payout[] =>
+  e.kind === 'paid' ? [{ game: e.game, player: e.player, seconds: e.seconds, amount: e.amount, tx: e.tx, at: e.at }]
+    : e.kind === 'royalty' ? [{ game: e.to, from: e.from, player: '', seconds: 0, amount: e.amount, tx: e.tx, at: e.at }] : []).reverse();
+
+export async function readEvents(all = true, names = [...PAYMENTS, ...REST]): Promise<ChainEvent[]> {
   const { latestLedger, oldestLedger } = await rpc.getHealth();
   const first = oldestLedger + 10;
   const starts: number[] = [];
@@ -131,30 +153,40 @@ export async function readPayouts(all = false): Promise<Payout[]> {
     starts.push(Math.max(at, first));
     if (!all || at <= first) break;
   }
-  const spans = await Promise.all(starts.map((from, i) => payoutsBetween(from, i ? starts[i - 1] : undefined)));
-  return spans.flat();
+  const spans = await Promise.all(starts.map((from, i) => eventsBetween(names, from, i ? starts[i - 1] : undefined)));
+  return spans.reverse().flat();
 }
 
-async function payoutsBetween(startLedger: number, endLedger?: number): Promise<Payout[]> {
-  const filters: Api.EventFilter[] = [{ type: 'contract', contractIds: [deployment.app], topics: ['game_paid', 'royalty_paid'].map(name => [xdr.ScVal.scvSymbol(name).toXDR('base64'), '*', '*']) }];
+async function eventsBetween(names: string[], startLedger: number, endLedger?: number): Promise<ChainEvent[]> {
+  // a filter holds five topics at most
+  const topics = names.map(topic);
+  const filters: Api.EventFilter[] = [topics.slice(0, 5), topics.slice(5)].filter(t => t.length).map(t => ({ type: 'contract', contractIds: [deployment.app], topics: t }));
   const limit = 1_000;
   const events: Api.EventResponse[] = [];
-  let page = await rpc.getEvents({ startLedger, endLedger, filters, limit });
+  let page = await patiently(() => rpc.getEvents({ startLedger, endLedger, filters, limit }));
   events.push(...page.events);
   while (page.events.length === limit) {
-    page = await rpc.getEvents({ cursor: page.cursor, filters, limit });
+    const { cursor } = page;
+    page = await patiently(() => rpc.getEvents({ cursor, filters, limit }));
     // a page that follows a cursor has no end of its own
     events.push(...page.events.filter(e => !endLedger || e.ledger < endLedger));
     if (endLedger && page.events.some(e => e.ledger >= endLedger)) break;
   }
-  return events.map(e => {
-    const [name, first, second] = e.topic.map(t => scValToNative(t));
-    const { amount, seconds } = scValToNative(e.value) as { amount: bigint; seconds?: bigint };
-    const proof = { amount, tx: e.txHash, at: e.ledgerClosedAt };
-    return name === 'royalty_paid'
-      ? { game: Number(first), from: Number(second), player: '', seconds: 0, ...proof }
-      : { player: first as string, game: Number(second), seconds: Number(seconds), ...proof };
-  }).reverse();
+  return events.map(fromEvent);
+}
+
+function fromEvent(e: Api.EventResponse): ChainEvent {
+  const [name, first, second] = e.topic.map(t => scValToNative(t));
+  const data = scValToNative(e.value) as { amount: bigint; seconds: bigint; payer: string; paid: bigint; refund: bigint };
+  const proof = { tx: e.txHash, at: e.ledgerClosedAt };
+  switch (name) {
+    case 'pass_opened': return { kind: 'opened', player: first, payer: data.payer, paid: data.paid, ...proof };
+    case 'played': return { kind: 'played', player: first, game: Number(second), seconds: Number(data.seconds), ...proof };
+    case 'settled': return { kind: 'settled', player: first, refund: data.refund, ...proof };
+    case 'withdrawn': return { kind: 'withdrawn', of: first, amount: data.amount, ...proof };
+    case 'royalty_paid': return { kind: 'royalty', to: Number(first), from: Number(second), amount: data.amount, ...proof };
+    default: return { kind: 'paid', player: first, game: Number(second), seconds: Number(data.seconds), amount: data.amount, ...proof };
+  }
 }
 
 export type Holdings = { xlm: string } | null;

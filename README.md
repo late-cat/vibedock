@@ -95,8 +95,9 @@ small teams in that gap, including people whose coding agent wrote the game. Cop
 
 ### One dashboard, two sides
 
-**Playing** shows a player their open pass, how it would split right now, and every pass they settled with its proof.
-**Publishing** shows a maker their games and what each one earned.
+**Playing** shows a player their open pass, how it would split right now, their week, and a receipt with proof for every pass. With a
+wallet connected it covers every browser they played in. **Publishing** shows a maker earnings, players, visits, playtime, how many came
+back, and what is still on the way from passes nobody has settled yet.
 
 <img src="docs/media/playing.jpg" width="100%" alt="The Playing side of the dashboard: passes settled, time played, and what each game got from every pass" />
 
@@ -134,7 +135,7 @@ Freighter), xBull and Albedo work, set to Test Net.
 | Check | Command |
 | --- | --- |
 | Contracts, 17 tests (needs Rust) | `cargo test` |
-| Site, 17 tests | `cd site && npm test` |
+| Site, 18 tests | `cd site && npm test` |
 | On testnet: real passes, a remix, a wallet, and one maker with six games who cashes out. About two minutes | `cd site && npm run test:chain` |
 
 ## How it is built
