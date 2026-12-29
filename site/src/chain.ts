@@ -1,5 +1,5 @@
 // Everything the site does on Stellar. No server is involved: the browser holds a testnet key and signs for itself.
-import { Asset, BASE_FEE, Horizon, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Asset, BASE_FEE, Horizon, Keypair, Networks, Operation, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 import { walletError, WalletError, type Wallet } from './wallets';
 import { basicNodeSigner } from '@stellar/stellar-sdk/contract';
 import { Api, Server } from '@stellar/stellar-sdk/rpc';
@@ -11,6 +11,7 @@ import deployment from './deployment.json';
 export { deployment };
 export type { Split };
 export type Game = ChainGame & { id: number };
+export type Listing = { title: string; url: string; about: string; cover: string; splits: Split[] };
 export type Pass = { paid: bigint; feeBps: number; openedAt: number; seconds: number; plays: Map<number, number> };
 export type Payout = { game: number; player: string; seconds: number; amount: bigint; tx: string; at: string };
 
@@ -23,6 +24,9 @@ const rpc = new Server(RPC);
 const horizon = new Horizon.Server(HORIZON);
 const [assetCode, assetIssuer] = deployment.asset.split(':');
 const testDollar = new Asset(assetCode, assetIssuer);
+
+/** A real Stellar address, checksum included, so a typing slip cannot send a share to nobody. */
+export const isAddress = (s: string) => StrKey.isValidEd25519PublicKey(s) || StrKey.isValidContract(s);
 
 export const txUrl = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 export const contractUrl = (id: string) => `https://stellar.expert/explorer/testnet/contract/${id}`;
@@ -72,16 +76,34 @@ export async function readPass(player: string): Promise<Pass | null> {
 
 export const readEarned = async (of: string): Promise<bigint> => (await readApp.balance({ of })).result;
 
-/** Payments made to games in about the last day, newest first, read from the contract's own events. */
-export async function readPayouts(limit = 200): Promise<Payout[]> {
-  const { sequence } = await rpc.getLatestLedger();
-  const topic = xdr.ScVal.scvSymbol('game_paid').toXDR('base64');
-  const { oldestLedger } = await rpc.getHealth();
-  const { events } = await rpc.getEvents({
-    startLedger: Math.max(oldestLedger + 10, sequence - 9_000),
-    filters: [{ type: 'contract', contractIds: [deployment.app], topics: [[topic, '*', '*']] }],
-    limit,
-  });
+/** The network answers for at most 10,000 ledgers at a time, and keeps about a week. */
+const EVENT_SPAN = 9_000;
+
+/** Payments made to games, newest first, read from the contract's own events: the last half day, or all the network keeps. */
+export async function readPayouts(all = false): Promise<Payout[]> {
+  const { latestLedger, oldestLedger } = await rpc.getHealth();
+  const first = oldestLedger + 10;
+  const starts: number[] = [];
+  for (let at = latestLedger - EVENT_SPAN; ; at -= EVENT_SPAN) {
+    starts.push(Math.max(at, first));
+    if (!all || at <= first) break;
+  }
+  const spans = await Promise.all(starts.map((from, i) => payoutsBetween(from, i ? starts[i - 1] : undefined)));
+  return spans.flat();
+}
+
+async function payoutsBetween(startLedger: number, endLedger?: number): Promise<Payout[]> {
+  const filters: Api.EventFilter[] = [{ type: 'contract', contractIds: [deployment.app], topics: [[xdr.ScVal.scvSymbol('game_paid').toXDR('base64'), '*', '*']] }];
+  const limit = 1_000;
+  const events: Api.EventResponse[] = [];
+  let page = await rpc.getEvents({ startLedger, endLedger, filters, limit });
+  events.push(...page.events);
+  while (page.events.length === limit) {
+    page = await rpc.getEvents({ cursor: page.cursor, filters, limit });
+    // a page that follows a cursor has no end of its own
+    events.push(...page.events.filter(e => !endLedger || e.ledger < endLedger));
+    if (endLedger && page.events.some(e => e.ledger >= endLedger)) break;
+  }
   return events.map(e => {
     const value = scValToNative(e.value) as { seconds: bigint; amount: bigint };
     return {
@@ -174,14 +196,21 @@ export class Account {
 
   settle = () => send(this.app.settle({ player: this.address }));
 
-  async publish(g: { title: string; url: string; about: string; cover: string; splits: Split[] }): Promise<string> {
+  async publish(g: Listing): Promise<string> {
     await this.ready();
-    return send(this.app.publish({ owner: this.address, ...g }));
+    const once = () => send(this.app.publish({ owner: this.address, ...g }));
+    try { return await once(); } catch (e) {
+      // two makers publishing in the same second ask for the same number, and one is refused. Nothing happened, so go again
+      if ((e as Error).cause instanceof Failed) return once();
+      throw e;
+    }
   }
 
+  /** Change a listing this account owns. The new shares also apply to passes that are not settled yet. */
+  update = (id: number, listing: Listing & { open: boolean }) => send(this.app.update({ game: id, ...listing }));
+
   /** Close a game to new playtime, or open it again. Open passes that already played it still pay it. */
-  setOpen = ({ id, title, url, about, cover, splits }: Game, open: boolean) =>
-    send(this.app.update({ game: id, title, url, about, cover, splits, open }));
+  setOpen = ({ id, title, url, about, cover, splits }: Game, open: boolean) => this.update(id, { title, url, about, cover, splits, open });
 
   /** Take out what was earned, first making sure this account can hold the test dollar. */
   async withdraw(): Promise<string> {
@@ -210,12 +239,16 @@ export class Account {
   }
 }
 
+/** The network ran the transaction and undid it. Not the same as an answer that never came. */
+class Failed extends Error {}
+
 type Sendable = { signAndSend(): Promise<{ getTransactionResponse?: Api.GetTransactionResponse; sendTransactionResponse?: { hash: string } }> };
 
 async function send(call: Promise<Sendable>, errors = APP_ERRORS): Promise<string> {
   try {
     const sent = await (await call).signAndSend();
-    if (sent.getTransactionResponse?.status !== Api.GetTransactionStatus.SUCCESS) throw new Error('Stellar did not accept the transaction. Please try again.');
+    if (sent.getTransactionResponse?.status === Api.GetTransactionStatus.FAILED) throw new Failed('Stellar did not accept the transaction. Please try again.');
+    if (sent.getTransactionResponse?.status !== Api.GetTransactionStatus.SUCCESS) throw new Error('Stellar did not confirm it in time. Reload to see whether it went through.');
     return sent.sendTransactionResponse!.hash;
   } catch (e) {
     throw new Error(explain(e, errors), { cause: e });
