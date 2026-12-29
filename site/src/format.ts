@@ -1,0 +1,39 @@
+export const dollars = (units: bigint | number) => {
+  const v = Number(units) / 1e7;
+  return `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: v > 0 && v < 0.1 ? 4 : 2 })}`;
+};
+
+export const duration = (seconds: number) => {
+  const s = Math.floor(seconds);
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
+};
+
+/** An amount of XLM as text from the network, kept exact and easy to read. */
+export const xlm = (amount: string) => Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+export const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+
+export const ago = (iso: string) => {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86_400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86_400)} d ago`;
+};
+
+const TONES = ['#8b5cf6', '#f472b6', '#fbbf24', '#34d399', '#60a5fa', '#fb923c'];
+/** Each game keeps one colour everywhere, so a split can be read at a glance. */
+export const tone = (game: number) => TONES[(game - 1) % TONES.length];
+
+/** Only real https links are ever framed, linked or loaded: listings are written by strangers. */
+export const safeUrl = (url: string): string | null => {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.origin !== globalThis.location?.origin ? u.href : null;
+  } catch { return null; }
+};
+export const coverUrl = (url: string): string | null => {
+  const own = url.match(/^https:\/\/playsplit\.pages\.dev(\/covers\/[\w.-]+)$/);
+  return own ? own[1] : safeUrl(url);
+};
+/** The launch games keep a short gameplay loop next to their cover: covers/skywake.jpg and covers/skywake.mp4. */
+export const clipUrl = (cover: string): string | null => (cover.startsWith('https://playsplit.pages.dev/covers/') ? coverUrl(cover)?.replace(/\.jpg$/, '.mp4') ?? null : null);
