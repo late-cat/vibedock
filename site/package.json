@@ -12,7 +12,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5199",
     "test": "tsx --test \"tests/*.test.ts\"",
-    "test:chain": "tsx scripts/chain-check.ts & a=$!; tsx scripts/wallet-check.ts; b=$?; wait $a && exit $b"
+    "test:chain": "tsx scripts/chain-check.ts & a=$!; tsx scripts/race-check.ts & c=$!; tsx scripts/wallet-check.ts; b=$?; wait $a && wait $c && exit $b"
   },
   "dependencies": {
     "@albedo-link/intent": "^0.12.0",
