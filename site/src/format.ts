@@ -1,3 +1,5 @@
+import { PASS_DOLLARS, PASS_XLM } from './chain';
+
 export const dollars = (units: bigint | number) => {
   const v = Number(units) / 1e7;
   return `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: v > 0 && v < 0.1 ? 4 : 2 })}`;
@@ -13,6 +15,9 @@ export const duration = (seconds: number) => {
 /** An amount of XLM as text from the network, kept exact and easy to read. */
 export const xlm = (amount: string) => Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
+/** Dollars as the XLM the till gives for them. */
+export const asXlm = (units: bigint) => `${((Number(units) / 1e7) * PASS_XLM / PASS_DOLLARS).toLocaleString('en-US', { maximumFractionDigits: 2 })} XLM`;
+
 export const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
 
 export const ago = (iso: string) => {
@@ -23,6 +28,9 @@ export const ago = (iso: string) => {
 const TONES = ['#8b5cf6', '#f472b6', '#fbbf24', '#34d399', '#60a5fa', '#fb923c'];
 /** Each game keeps one colour everywhere, so a split can be read at a glance. */
 export const tone = (game: number) => TONES[(game - 1) % TONES.length];
+
+/** The owner and name in a GitHub link. */
+export const repoOf = (link: string): string | null => link.trim().match(/^(?:https:\/\/)?github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/?#].*)?$/)?.[1] ?? null;
 
 /** Only real https links are ever framed, linked or loaded: listings are written by strangers. */
 export const safeUrl = (url: string): string | null => {

@@ -1,19 +1,21 @@
 // Everything the site does on Stellar. No server is involved: the browser holds a testnet key and signs for itself.
-import { Asset, BASE_FEE, Horizon, Keypair, Networks, Operation, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Address, Asset, BASE_FEE, Horizon, Keypair, Networks, Operation, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 import { walletError, WalletError, type Wallet } from './wallets';
 import { basicNodeSigner } from '@stellar/stellar-sdk/contract';
 import { Api, Server } from '@stellar/stellar-sdk/rpc';
 import { scValToNative, xdr } from '@stellar/stellar-sdk';
-import { Client as App, type Game as ChainGame, type Pass as ChainPass, type Split } from './contracts/app';
-import { Client as Starter } from './contracts/starter';
+import { Client as App, type Game as ChainGame, type Listing as ChainListing, type Parent, type Pass as ChainPass, type Split } from './contracts/app';
+import { Client as Till } from './contracts/till';
 import deployment from './deployment.json';
 
 export { deployment };
-export type { Split };
-export type Game = ChainGame & { id: number };
-export type Listing = { title: string; url: string; about: string; cover: string; splits: Split[] };
+export type { Parent, Split };
+export type Listing = Omit<ChainListing, 'royalty_bps'> & { royaltyBps: number };
+/** `parent` is the game this one is a remix of, and the part of its earnings that goes there. */
+export type Game = Listing & { id: number; owner: string; open: boolean; hidden: boolean; parent: Parent | null };
 export type Pass = { paid: bigint; feeBps: number; openedAt: number; seconds: number; plays: Map<number, number> };
-export type Payout = { game: number; player: string; seconds: number; amount: bigint; tx: string; at: string };
+/** Money that reached a game: from a player's pass, or, when `from` is set, as a royalty out of a remix's part of one. */
+export type Payout = { game: number; from?: number; player: string; seconds: number; amount: bigint; tx: string; at: string };
 
 const RPC = 'https://soroban-testnet.stellar.org';
 const HORIZON = 'https://horizon-testnet.stellar.org';
@@ -22,8 +24,9 @@ const networkPassphrase = Networks.TESTNET;
 
 const rpc = new Server(RPC);
 const horizon = new Horizon.Server(HORIZON);
-const [assetCode, assetIssuer] = deployment.asset.split(':');
-const testDollar = new Asset(assetCode, assetIssuer);
+/** What a pass costs in XLM, at the till's fixed testnet rate. */
+export const PASS_XLM = deployment.passXlm;
+export const PASS_DOLLARS = 5;
 
 /** A real Stellar address, checksum included, so a typing slip cannot send a share to nobody. */
 export const isAddress = (s: string) => StrKey.isValidEd25519PublicKey(s) || StrKey.isValidContract(s);
@@ -42,31 +45,71 @@ const APP_ERRORS: Record<number, string> = {
   7: 'You have no open pass.',
   8: 'There is no playtime to save.',
   9: 'That is more playtime than has really passed since the pass was opened.',
-  10: 'A pass can hold 12 games. Settle this one to play more.',
+  10: 'A pass can hold 8 games. Settle this one to play more.',
   11: 'There is nothing to withdraw yet.',
+  12: 'The royalty can be at most 50%.',
+  13: 'The original is not open to remixes.',
+  14: 'The original changed its royalty just now. Reload to see the new one.',
+  15: 'That game is already a remix of a remix. A line holds three games.',
 };
-const STARTER_ERRORS: Record<number, string> = { 1: 'You just had a free pass. Try again in a minute.' };
 
-export function explain(e: unknown, errors = APP_ERRORS): string {
+/** The network answers some failures with a plain object. */
+const messageOf = (e: unknown) => String((e as { message?: unknown } | null)?.message ?? e);
+
+export function explain(e: unknown): string {
   if (e instanceof WalletError) return e.message;
-  const text = e instanceof Error ? e.message : String(e);
+  const text = messageOf(e);
   const code = text.match(/Error\(Contract, #(\d+)\)/)?.[1];
-  if (code && errors[+code]) return errors[+code];
-  if (/failed to fetch|network|timeout|50\d/i.test(text)) return 'Stellar testnet did not answer. Please try again.';
+  if (code && APP_ERRORS[+code]) return APP_ERRORS[+code];
+  if (/balance is not sufficient|resulting balance|underfunded|insufficient/i.test(text)) return `There is not enough XLM. A pass costs ${PASS_XLM} XLM, and an account keeps a little for itself.`;
+  if (/failed to fetch|network|timeout|retry later|50\d/i.test(text)) return 'Stellar testnet did not answer. Please try again.';
   return text.split('\n')[0].slice(0, 200);
 }
 
 const reader = { networkPassphrase, rpcUrl: RPC };
 const readApp = new App({ ...reader, contractId: deployment.app });
 
-export async function listGames(): Promise<Game[]> {
-  const count = (await readApp.game_count()).result;
-  const ids = Array.from({ length: count }, (_, i) => i + 1);
-  return Promise.all(ids.map(async id => ({ ...(await readApp.game({ id })).result.unwrap(), id })));
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+/** Testnet turns requests away when it is busy. Only for work that has not sent anything yet, so asking again is safe. */
+async function patiently<T>(ask: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try { return await ask(); } catch (e) {
+      if (tries === 5 || !/retry later|queue full|too many requests|429/i.test(messageOf(e))) throw e;
+      await wait(400 * 2 ** tries + Math.random() * 400);
+    }
+  }
 }
 
+/** The network hands over at most this many records at a time. */
+const RECORDS = 200;
+
+/** Every listing, read straight from the ledger: one request for each 200 games. */
+export async function listGames(): Promise<Game[]> {
+  const count = (await patiently(() => readApp.game_count())).result;
+  const contract = Address.fromString(deployment.app).toScAddress();
+  const keys = Array.from({ length: count }, (_, i) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    contract, key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Game'), xdr.ScVal.scvU32(i + 1)]), durability: xdr.ContractDataDurability.persistent,
+  })));
+  const pages = Array.from({ length: Math.ceil(count / RECORDS) }, (_, i) => keys.slice(i * RECORDS, (i + 1) * RECORDS));
+  const found = await Promise.all(pages.map(page => patiently(() => rpc.getLedgerEntries(...page))));
+  return found.flatMap(f => f.entries).flatMap(({ val }) => {
+    if (val.type !== 'contractData') return [];
+    const [, id] = scValToNative(val.contractData.key) as [string, number];
+    return [fromChain(id, scValToNative(val.contractData.val) as StoredGame)];
+  }).sort((a, b) => a.id - b.id);
+}
+
+type StoredGame = Omit<ChainGame, 'origin'> & { origin: ['Original'] | ['RemixOf', Parent] };
+
+const fromChain = (id: number, { listing: { royalty_bps, ...listing }, origin, owner, open, hidden }: StoredGame): Game =>
+  ({ id, owner, open, hidden, ...listing, royaltyBps: royalty_bps, parent: origin[0] === 'RemixOf' ? origin[1] : null });
+
+const toChain = ({ title, url, about, cover, source, splits, royaltyBps }: Listing): ChainListing =>
+  ({ title, url, about, cover, source, splits, royalty_bps: royaltyBps });
+
 export async function readPass(player: string): Promise<Pass | null> {
-  const p = (await readApp.pass({ player })).result as ChainPass | undefined;
+  const p = (await patiently(() => readApp.pass({ player }))).result as ChainPass | undefined;
   if (!p) return null;
   return {
     paid: p.paid, feeBps: p.fee_bps, openedAt: Number(p.opened_at), seconds: Number(p.seconds),
@@ -74,7 +117,7 @@ export async function readPass(player: string): Promise<Pass | null> {
   };
 }
 
-export const readEarned = async (of: string): Promise<bigint> => (await readApp.balance({ of })).result;
+export const readEarned = async (of: string): Promise<bigint> => (await patiently(() => readApp.balance({ of }))).result;
 
 /** The network answers for at most 10,000 ledgers at a time, and keeps about a week. */
 const EVENT_SPAN = 9_000;
@@ -93,7 +136,7 @@ export async function readPayouts(all = false): Promise<Payout[]> {
 }
 
 async function payoutsBetween(startLedger: number, endLedger?: number): Promise<Payout[]> {
-  const filters: Api.EventFilter[] = [{ type: 'contract', contractIds: [deployment.app], topics: [[xdr.ScVal.scvSymbol('game_paid').toXDR('base64'), '*', '*']] }];
+  const filters: Api.EventFilter[] = [{ type: 'contract', contractIds: [deployment.app], topics: ['game_paid', 'royalty_paid'].map(name => [xdr.ScVal.scvSymbol(name).toXDR('base64'), '*', '*']) }];
   const limit = 1_000;
   const events: Api.EventResponse[] = [];
   let page = await rpc.getEvents({ startLedger, endLedger, filters, limit });
@@ -105,22 +148,22 @@ async function payoutsBetween(startLedger: number, endLedger?: number): Promise<
     if (endLedger && page.events.some(e => e.ledger >= endLedger)) break;
   }
   return events.map(e => {
-    const value = scValToNative(e.value) as { seconds: bigint; amount: bigint };
-    return {
-      player: scValToNative(e.topic[1]), game: Number(scValToNative(e.topic[2])),
-      seconds: Number(value.seconds), amount: value.amount, tx: e.txHash, at: e.ledgerClosedAt,
-    };
+    const [name, first, second] = e.topic.map(t => scValToNative(t));
+    const { amount, seconds } = scValToNative(e.value) as { amount: bigint; seconds?: bigint };
+    const proof = { amount, tx: e.txHash, at: e.ledgerClosedAt };
+    return name === 'royalty_paid'
+      ? { game: Number(first), from: Number(second), player: '', seconds: 0, ...proof }
+      : { player: first as string, game: Number(second), seconds: Number(seconds), ...proof };
   }).reverse();
 }
 
-export type Holdings = { xlm: string; dollars: string } | null;
+export type Holdings = { xlm: string } | null;
 
 /** What an account holds. Null means testnet does not know the account yet. */
 export async function readHoldings(address: string): Promise<Holdings> {
   try {
     const { balances } = await horizon.loadAccount(address);
-    const of = (test: (b: (typeof balances)[number]) => boolean) => balances.find(test)?.balance ?? '0';
-    return { xlm: of(b => b.asset_type === 'native'), dollars: of(b => 'asset_code' in b && b.asset_code === assetCode && b.asset_issuer === assetIssuer) };
+    return { xlm: balances.find(b => b.asset_type === 'native')?.balance ?? '0' };
   } catch (e) {
     if ((e as { response?: { status?: number } }).response?.status === 404) return null;
     throw new Error('Stellar testnet did not answer. Please try again.', { cause: e });
@@ -141,12 +184,12 @@ type Signer = { signTransaction(xdr: string): Promise<{ signedTxXdr: string; sig
 /** Somebody using the site: a testnet key kept in this browser, or a wallet they connected. */
 export class Account {
   private app: App;
-  private starter: Starter;
+  private till: Till;
 
   private constructor(readonly address: string, private signer: Signer, private key?: Keypair) {
     const options = { ...reader, publicKey: address, ...signer };
     this.app = new App({ ...options, contractId: deployment.app });
-    this.starter = new Starter({ ...options, contractId: deployment.starter });
+    this.till = new Till({ ...options, contractId: deployment.till });
   }
 
   private static fromKey = (key: Keypair) => new Account(key.publicKey(), basicNodeSigner(key, networkPassphrase) as Signer, key);
@@ -171,17 +214,16 @@ export class Account {
   private exists = () => rpc.getAccount(this.address).then(() => true, () => false);
 
   /**
-   * Free test dollars and an open pass, in one transaction. `payer` pays and approves once. `player` is the browser key
+   * Pay for a pass in XLM and open it, in one transaction. `payer` pays and approves once. `player` is the browser key
    * that will sign the playtime, so a wallet never interrupts a game.
    */
-  static async startFreePass(payer: Account, player: Account): Promise<string> {
+  static async buyPass(payer: Account, player: Account): Promise<string> {
     await Promise.all([payer.ready(), player.ready()]);
-    const call = payer.starter.start({ payer: payer.address, player: player.address });
-    if (payer.address === player.address) return send(call, STARTER_ERRORS);
-    return send(call.then(async tx => {
-      await tx.signAuthEntries({ address: player.address, signAuthEntry: player.signer.signAuthEntry });
+    return send(async () => {
+      const tx = await payer.till.buy_pass({ payer: payer.address, player: player.address });
+      if (payer.address !== player.address) await tx.signAuthEntries({ address: player.address, signAuthEntry: player.signer.signAuthEntry });
       return tx;
-    }), STARTER_ERRORS);
+    });
   }
 
   /** Plain XLM, from this account to any other. Creates the other account if it is new. */
@@ -192,43 +234,36 @@ export class Account {
   }
 
   logPlay = (game: number, seconds: number) =>
-    send(this.app.log_play({ player: this.address, game, seconds: BigInt(seconds) }));
+    send(() => this.app.log_play({ player: this.address, game, seconds: BigInt(seconds) }));
 
-  settle = () => send(this.app.settle({ player: this.address }));
+  settle = () => send(() => this.app.settle({ player: this.address }));
 
-  async publish(g: Listing): Promise<string> {
+  async publish(listing: Listing, parent: Parent | null = null): Promise<string> {
     await this.ready();
     for (let tries = 1; ; tries++) {
-      try { return await send(this.app.publish({ owner: this.address, ...g })); } catch (e) {
+      try { return await send(() => this.app.publish({ owner: this.address, listing: toChain(listing), origin: parent ? { tag: 'RemixOf', values: [parent] } : { tag: 'Original', values: undefined } })); } catch (e) {
         // makers publishing in the same second ask for the same number, and all but one are refused. Nothing happened
         // to the others, so they go again, each after its own short wait
-        if (!((e as Error).cause instanceof Failed) || tries === 4) throw e;
-        await new Promise(r => setTimeout(r, Math.random() * 3_000));
+        if (!((e as Error).cause instanceof Failed) || tries === 8) throw e;
+        await wait(Math.random() * 2_000 * tries);
       }
     }
   }
 
   /** Change a listing this account owns. The new shares also apply to passes that are not settled yet. */
-  update = (id: number, listing: Listing & { open: boolean }) => send(this.app.update({ game: id, ...listing }));
+  update = (id: number, listing: Listing, open: boolean) => send(() => this.app.update({ game: id, listing: toChain(listing), open }));
 
   /** Close a game to new playtime, or open it again. Open passes that already played it still pay it. */
-  setOpen = ({ id, title, url, about, cover, splits }: Game, open: boolean) => this.update(id, { title, url, about, cover, splits, open });
+  setOpen = (game: Game, open: boolean) => this.update(game.id, game, open);
 
-  /** Take out what was earned, first making sure this account can hold the test dollar. */
+  /** Take out everything this account earned, as XLM. */
   async withdraw(): Promise<string> {
     await this.ready();
-    await this.trustTestDollar();
-    return send(this.app.withdraw({ to: this.address }));
+    return send(() => this.till.cash_out({ of: this.address }));
   }
 
-  private async trustTestDollar(): Promise<void> {
-    const account = await horizon.loadAccount(this.address);
-    if (account.balances.some(b => 'asset_code' in b && b.asset_code === assetCode && b.asset_issuer === assetIssuer)) return;
-    await this.submit(Operation.changeTrust({ asset: testDollar }), account);
-  }
-
-  private async submit(operation: ReturnType<typeof Operation.payment>, account?: Awaited<ReturnType<typeof horizon.loadAccount>>): Promise<string> {
-    const tx = new TransactionBuilder(account ?? await horizon.loadAccount(this.address), { fee: BASE_FEE, networkPassphrase })
+  private async submit(operation: ReturnType<typeof Operation.payment>): Promise<string> {
+    const tx = new TransactionBuilder(await horizon.loadAccount(this.address), { fee: BASE_FEE, networkPassphrase })
       .addOperation(operation).setTimeout(180).build();
     const { signedTxXdr } = await this.signer.signTransaction(tx.toXDR());
     try {
@@ -246,13 +281,13 @@ class Failed extends Error {}
 
 type Sendable = { signAndSend(): Promise<{ getTransactionResponse?: Api.GetTransactionResponse; sendTransactionResponse?: { hash: string } }> };
 
-async function send(call: Promise<Sendable>, errors = APP_ERRORS): Promise<string> {
+async function send(prepare: () => Promise<Sendable>): Promise<string> {
   try {
-    const sent = await (await call).signAndSend();
+    const sent = await (await patiently(prepare)).signAndSend();
     if (sent.getTransactionResponse?.status === Api.GetTransactionStatus.FAILED) throw new Failed('Stellar did not accept the transaction. Please try again.');
     if (sent.getTransactionResponse?.status !== Api.GetTransactionStatus.SUCCESS) throw new Error('Stellar did not confirm it in time. Reload to see whether it went through.');
     return sent.sendTransactionResponse!.hash;
   } catch (e) {
-    throw new Error(explain(e, errors), { cause: e });
+    throw new Error(explain(e), { cause: e });
   }
 }

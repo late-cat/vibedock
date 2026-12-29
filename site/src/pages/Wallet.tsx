@@ -1,6 +1,6 @@
 import { Check, Copy, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { accountUrl, readHoldings, txUrl, type Holdings } from '../chain';
+import { accountUrl, PASS_XLM, readHoldings, txUrl, type Holdings } from '../chain';
 import { short, xlm } from '../format';
 import { Button, Card, Note, Out } from '../parts/ui';
 import { usePlayer } from '../player';
@@ -53,7 +53,7 @@ function Connected() {
           <p className="flex items-center gap-2 font-semibold"><span className="size-3 rounded-full border-2 border-ink bg-mint" />{walletName}, Test Net</p>
           <p className="mt-6 text-quiet">Balance</p>
           <p className="mt-1 font-heading text-5xl font-extrabold tabular-nums sm:text-6xl" aria-live="polite">{holdings === undefined ? '…' : xlm(holdings?.xlm ?? '0')} <span className="text-2xl">XLM</span></p>
-          <p className="mt-2 text-quiet">and {holdings === undefined ? '…' : `$${xlm(holdings?.dollars ?? '0')}`} in test dollars</p>
+          <p className="mt-2 text-quiet">A pass costs {PASS_XLM} XLM. What your games earn comes back here as XLM.</p>
           {holdings === null && <div className="mt-5 grid gap-3"><p>This account is new to Test Net. Fill it with free test XLM to start.</p><Button busy={funding} onClick={fund} className="justify-self-start">Get free test XLM</Button></div>}
           {error && <div className="mt-5"><Note>{error}</Note></div>}
           <p className="mt-6 text-quiet">Address</p>

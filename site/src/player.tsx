@@ -77,6 +77,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const reloadGames = useCallback(async () => {
     try { setGames(await listGames()); setGamesError(null); } catch (e) { setGamesError(message(e)); }
   }, []);
+  // the pages that list games ask again each time they open
   useEffect(() => { void reloadGames(); }, [reloadGames]);
   useEffect(() => {
     if (!account) return;
@@ -135,7 +136,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     await run('opening', async () => {
       const me = useAccount();
       let p = now.current.pass ?? await readPass(me.address);
-      if (!p) { putPending(new Map()); await Account.startFreePass(now.current.wallet ?? me, me); p = await readPass(me.address); }
+      if (!p) { putPending(new Map()); await Account.buyPass(now.current.wallet ?? me, me); p = await readPass(me.address); }
       putPass(p);
     });
   }, [run, useAccount, putPass, putPending]);

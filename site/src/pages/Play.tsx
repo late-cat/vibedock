@@ -1,6 +1,8 @@
 import { ArrowLeft, BadgeCheck, ChevronDown, ChevronUp, Loader2, Maximize } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { PASS_XLM } from '../chain';
 import { claimOf, useKit, type Claim } from '../kit';
+import { ancestors } from '../lineage';
 import { GameFrame } from '../parts/GameFrame';
 import { ReceiptDialog } from '../parts/ReceiptDialog';
 import { SplitBar } from '../parts/SplitBar';
@@ -38,9 +40,10 @@ export function Play({ id }: { id: number }) {
   const game = games?.find(g => g.id === id);
   const url = game ? safeUrl(game.url) : null;
   const { playing, report } = usePlaying(frame, url);
+  const line = useMemo(() => ancestors(game, games ?? []), [game, games]);
   const [claim, setClaim] = useState<Claim>('unclaimed');
   // a game that goes quiet keeps the owner it named
-  useEffect(() => { if (report) setClaim(claimOf(game?.owner, report)); }, [report, game?.owner]);
+  useEffect(() => { if (report) setClaim(claimOf(game?.owner, report, line.map(g => g.owner))); }, [report, game?.owner, line]);
   const counting = playing && claim !== 'taken' && !!pass && !!game?.open && busy !== 'settling';
 
   useEffect(() => { if (url && game?.open) void openPass(); }, [url, game?.open, openPass]);
@@ -78,7 +81,7 @@ export function Play({ id }: { id: number }) {
 
   const { shares } = pass ? splitPass(pass.paid, pass.feeBps, plays) : { shares: [] };
   const mine = shares.find(s => s.game === id);
-  const status = !game ? 'Loading' : !game.open ? 'Not earning' : claim === 'taken' ? 'Not counted' : receipt ? 'Settled' : !pass ? (busy === 'opening' || !error ? (walletName ? `Approve your free pass in ${walletName}` : 'Opening your free pass') : 'No pass') : busy === 'saving' ? 'Saving to Stellar' : counting ? 'Counting' : 'Paused';
+  const status = !game ? 'Loading' : !game.open ? 'Not earning' : claim === 'taken' ? 'Not counted' : receipt ? 'Settled' : !pass ? (busy === 'opening' || !error ? (walletName ? `Approve ${PASS_XLM} XLM for a pass in ${walletName}` : `Paying ${PASS_XLM} test XLM for your pass`) : 'No pass') : busy === 'saving' ? 'Saving to Stellar' : counting ? 'Counting' : 'Paused';
 
   return (
     <div ref={page} className="relative flex h-dvh flex-col bg-[#0b0f17] text-white">
@@ -91,6 +94,7 @@ export function Play({ id }: { id: number }) {
         <a href="#/" className="flex items-center gap-2 rounded-full py-1 pr-2 font-semibold hover:text-amber"><ArrowLeft size={20} aria-hidden />Games</a>
         <h1 className="max-w-[40vw] truncate text-lg max-sm:sr-only">{game?.title}</h1>
         {url && <span className="flex items-center gap-1.5 text-sm text-slate-300 max-lg:hidden" title={claim === 'verified' ? 'The game itself names the account that listed it' : 'Where this game is hosted'}>{claim === 'verified' && <BadgeCheck size={16} className="text-mint" aria-label="Verified maker," />}{new URL(url).host}</span>}
+        {!!line.length && <a href={`#/remix/${line[0].id}`} className="rounded-full border border-white/30 px-3 py-0.5 text-sm hover:text-amber max-lg:hidden">Remix of {line[0].title}</a>}
         <p className="flex items-center gap-2 text-sm text-slate-300" role="status">
           {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <span className="size-3 rounded-full" style={{ background: counting ? tone(id) : '#64748b' }} />}{status}
         </p>
@@ -114,7 +118,7 @@ export function Play({ id }: { id: number }) {
           <button className="ml-auto underline" onClick={() => { clearError(); if (!pass) void openPass(); }}>{pass ? 'Dismiss' : 'Try again'}</button>
         </div>
       )}
-      {claim === 'taken' && <div role="alert" className="bg-amber px-4 py-2 text-sm font-semibold text-ink">This game names a different owner than the account that listed it here, so your playtime is not counted and your pass will not pay this listing.</div>}
+      {claim === 'taken' && <div role="alert" className="bg-amber px-4 py-2 text-sm font-semibold text-ink">This game names a different owner than the account that listed it here, so your playtime is not counted and your pass will not pay this listing. A copy earns here only when it is published as a remix.</div>}
       {url && <GameFrame ref={frame} url={url} title={game!.title} className="w-full grow" />}
       {receipt && <ReceiptDialog receipt={receipt} games={games} onClose={() => { setReceipt(null); location.hash = '#/'; }} />}
     </div>
