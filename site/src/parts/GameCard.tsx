@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import type { Game } from '../chain';
-import { coverUrl, tone } from '../format';
+import { PER_MINUTE, type Game } from '../chain';
+import { tone } from '../format';
 import { usePlayer } from '../player';
+import { useCover } from '../useCover';
 import { Clip, stillsOnly } from './Clip';
 
 export const Cover = ({ game, className = '', eager, children }: { game: Pick<Game, 'title' | 'cover'> & { id: number }; className?: string; eager?: boolean; children?: ReactNode }) => {
-  const src = coverUrl(game.cover);
+  const src = useCover(game.cover);
   return (
     <div className={`relative overflow-hidden ${className}`} style={{ background: tone(game.id) }}>
       <span aria-hidden className="absolute inset-0 grid place-items-center p-4 text-center font-heading text-3xl font-extrabold text-ink">{game.title}</span>
@@ -26,8 +27,8 @@ export const GameCard = ({ game }: { game: Game }) => {
     <div className="flex grow flex-col p-5">
       <h3 className="text-2xl [overflow-wrap:anywhere]">{game.title}</h3>
       <p className="mt-2 text-quiet [overflow-wrap:anywhere]">{game.about}</p>
-      <p className="mt-auto flex items-center pt-4 text-sm text-quiet">
-        {parent ? `Remix of ${parent.title}, pays it ${game.parent!.bps / 100}%` : game.royaltyBps ? `Open to remixes at ${game.royaltyBps / 100}%` : game.splits.length > 1 ? `Pays a team of ${game.splits.length}` : 'Pays its maker'}
+      <p className="mt-auto flex items-center gap-3 pt-4 text-sm text-quiet">
+        <span><b className="block text-ink">{Number(PER_MINUTE) / 1e5} cents a minute</b>{parent ? `Remix of ${parent.title}, pays it ${game.parent!.bps / 100}%` : game.royaltyBps ? `Open to remixes at ${game.royaltyBps / 100}%` : null}</span>
         <span className="ml-auto shrink-0 rounded-full border-2 border-ink px-4 py-1 font-heading font-bold text-ink transition-colors group-hover:bg-amber">Play</span>
       </p>
     </div>

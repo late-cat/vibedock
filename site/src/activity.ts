@@ -41,9 +41,12 @@ export function allPasses(events: ChainEvent[]): PastPass[] {
   return passes.reverse();
 }
 
-/** A player's passes: those played with this browser's key, and those their wallet paid for in any browser. */
-export const passesOf = (events: ChainEvent[], key?: string, wallet?: string) =>
-  allPasses(events).filter(p => p.player === key || (!!wallet && p.payer === wallet));
+/** The passes `payer` paid for, in any browser: a wallet's, or those of a browser's own test account. The two never mix. */
+export const passesOf = (events: ChainEvent[], payer?: string) => (payer ? allPasses(events).filter(p => (p.payer ?? p.player) === payer) : []);
+
+/** Whether something was played on one of these passes: a key plays passes one after another, and different people may pay for them. */
+export const playedOn = (passes: PastPass[], e: { player: string; at: string }) =>
+  passes.some(p => p.player === e.player && (p.openedAt ?? '') <= e.at && (!p.settledAt || e.at <= p.settledAt));
 
 /** Time and money per game over some passes, most played first. */
 export function favourites(passes: PastPass[]): Share[] {
@@ -102,7 +105,7 @@ export function visitStats(visits: Visit[]) {
 }
 
 /** Seconds played and different players on each of the last seven days. */
-export function playByDay(events: ChainEvent[], wanted: (e: { player: string; game: number }) => boolean, now = Date.now()) {
+export function playByDay(events: ChainEvent[], wanted: (e: { player: string; game: number; at: string }) => boolean, now = Date.now()) {
   const played = events.filter(e => e.kind === 'played').filter(wanted);
   return lastDays(now).map(day => {
     const rows = played.filter(e => e.at.startsWith(day));

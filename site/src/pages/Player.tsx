@@ -1,8 +1,8 @@
 import { Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { favourites, passesCsv, passesOf, playByDay } from '../activity';
+import { favourites, passesCsv, passesOf, playByDay, playedOn } from '../activity';
 import { PASS_DAYS, PASS_DOLLARS, PASS_XLM, PER_MINUTE, txUrl, type Game } from '../chain';
-import { ago, asXlm, dollars, duration, fine } from '../format';
+import { ago, asXlm, dollars, duration, fine, short } from '../format';
 import { AccountBar } from '../parts/AccountBar';
 import { BrowserKey } from '../parts/BrowserKey';
 import { DashboardTop } from '../parts/DashboardTop';
@@ -25,17 +25,17 @@ export function Player() {
   const shelf = games?.filter(g => g.open && !g.hidden) ?? [];
   return (
     <div className="pt-14">
-      <DashboardTop side="Playing"><LinkButton href="#/">Find a game</LinkButton></DashboardTop>
+      <DashboardTop side="Playing"><LinkButton href="#/games">Find a game</LinkButton></DashboardTop>
       {owner ? (
         <>
-          <AccountBar account={owner} note={wallet ? 'Pays for your passes. Every pass it paid for is here, whichever browser you played in.' : 'Your passes are kept with this browser. Connect a wallet to see them anywhere.'} />
+          <AccountBar account={owner} note={wallet ? 'Pays for your passes. Every pass it paid for is here, whichever browser you played in.' : 'VibeDock made it for this browser so that you can play. Below is only what this test account did, nothing from a wallet.'} />
           <Passes shelf={shelf} />
           {account && <BrowserKey />}
         </>
       ) : (
         <>
-          <Welcome title="Pay for the minutes you play" text={`Every game costs ${dollars(PER_MINUTE)} a minute, only while you play. The rest of your money comes back, and here you see where every cent went.`}
-            steps={[['Get a pass', `It holds $${PASS_DOLLARS}, or ${PASS_XLM} test XLM, and opens with your first game.`], ['Play anything', 'The clock runs while you play, not in menus or idle tabs.'], ['Press Finish', 'You pay for your minutes and get the rest back, with a receipt you can check on Stellar.']]}
+          <Welcome title="Pay for the minutes you play" text={`Every game costs ${dollars(PER_MINUTE)} for each minute you spend in it. The rest of your money comes back, and here you see where every cent went.`}
+            steps={[['Get a pass', `It holds $${PASS_DOLLARS}, or ${PASS_XLM} test XLM, and opens with your first game.`], ['Play anything', 'The clock starts when your pass opens a game. Pauses and idle tabs are free.'], ['Press Finish', 'You pay for your minutes and get the rest back, with a receipt you can check on Stellar.']]}
             other={shelf[0] && <LinkButton look="plain" href={`#/play/${shelf[0].id}`}>Play without a wallet</LinkButton>} />
           <Shelf title="Start with one of these" games={shelf} />
         </>
@@ -49,17 +49,18 @@ const Shelf = ({ title, games }: { title: string; games: Game[] }) => !games.len
 );
 
 function Passes({ shelf }: { shelf: Game[] }) {
-  const { account, wallet, games, pass, plays, busy, error, settle } = usePlayer();
+  const { account, wallet, owner, games, pass, plays, busy, error, settle, openPass, walletName } = usePlayer();
   const { events, failed, reload } = useEvents();
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [room, setRoom] = useState(ROWS);
 
-  const mine = useMemo(() => passesOf(events ?? [], account?.address, wallet?.address), [events, account, wallet]);
+  const mine = useMemo(() => passesOf(events ?? [], owner?.address), [events, owner]);
   const past = mine.filter(p => p.settledAt);
   const elsewhere = mine.filter(p => !p.settledAt && p.player !== account?.address);
   const top = useMemo(() => favourites(mine), [mine]);
-  const days = useMemo(() => { const keys = new Set(mine.map(p => p.player)); return playByDay(events ?? [], e => keys.has(e.player)); }, [events, mine]);
+  const days = useMemo(() => playByDay(events ?? [], e => playedOn(mine, e)), [events, mine]);
   const { shares, used, refund } = pass ? splitPass(pass, plays) : { shares: [], used: 0n, refund: 0n };
+  const borrowed = !!pass && pass.payer !== owner?.address;
   const played = shares.reduce((n, s) => n + s.seconds, 0);
   const daysLeft = pass ? Math.max(0, Math.ceil(PASS_DAYS - (Date.now() / 1000 - pass.openedAt) / 86_400)) : 0;
   const makers = new Set(past.flatMap(p => p.shares).map(s => games?.find(g => g.id === s.game)?.owner)).size;
@@ -77,20 +78,24 @@ function Passes({ shelf }: { shelf: Game[] }) {
     <>
       <div className="mt-7 grid items-start gap-7 lg:grid-cols-2">
         <Card pop="var(--color-mint)" className="p-7">
-          <h2 className="text-3xl">{pass ? 'Your open pass' : 'No open pass'}</h2>
+          <h2 className="text-3xl">{!pass ? 'No open pass' : wallet ? 'Your open pass' : 'Open pass, on test money'}</h2>
           {pass ? (
             <>
               <p className="mt-2 text-quiet">{dollars(pass.paid)}, opened {ago(new Date(pass.openedAt * 1000).toISOString())}, {daysLeft} days left. {played ? `You have used ${fine(used)}, and ${fine(refund)} would come back to you now.` : 'Nothing played on it yet, so all of it would come back.'}</p>
+              {borrowed && <p className="mt-2 text-quiet">The wallet {short(pass.payer)} paid for it, and the rest goes back there.</p>}
               {played > 0 && <SplitBar shares={shares} games={games} className="mt-5" />}
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button busy={busy === 'settling'} disabled={busy !== null} onClick={finish}>{played ? 'Finish and get the rest back' : 'Get it back'}</Button>
-                <LinkButton look="plain" href={last ? `#/play/${last.game}` : '#/'}>Keep playing</LinkButton>
+                <LinkButton look="plain" href={last ? `#/play/${last.game}` : '#/games'}>{last ? 'Keep playing' : 'Pick a game'}</LinkButton>
               </div>
             </>
           ) : (
             <>
-              <p className="mt-2 text-quiet">Open any game to start one. A pass holds {PASS_XLM} test XLM. You pay {dollars(PER_MINUTE)} for each minute you play and get the rest back.</p>
-              <LinkButton className="mt-6" href={again ? `#/play/${again.id}` : '#/'}>{again ? `Play ${again.title}` : 'Pick a game'}</LinkButton>
+              <p className="mt-2 text-quiet">No game opens without one. A pass holds {PASS_XLM} test XLM{wallet ? '' : ', free test money without a wallet'}. You pay {dollars(PER_MINUTE)} for each minute you play and get the rest back.</p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Button busy={busy === 'opening'} disabled={busy !== null} onClick={() => void openPass()}>{busy === 'opening' && walletName ? `Approve in ${walletName}` : 'Start a pass'}</Button>
+                <LinkButton look="plain" href={again ? `#/play/${again.id}` : '#/games'}>{again ? `Play ${again.title}` : 'Pick a game'}</LinkButton>
+              </div>
             </>
           )}
           {error && <div className="mt-5"><Note>{error}</Note></div>}

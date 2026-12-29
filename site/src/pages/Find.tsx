@@ -13,7 +13,7 @@ export function Find({ link }: { link: string }) {
     <div className="mx-auto max-w-xl pt-20 text-center">
       <h1 className="text-5xl">That game is not published right now</h1>
       <p className="mt-5 text-lg text-quiet">Its maker may have taken it down for a while. There are others to play.</p>
-      <LinkButton href="#/" className="mt-8">All games</LinkButton>
+      <LinkButton href="#/games" className="mt-8">All games</LinkButton>
     </div>
   );
 }

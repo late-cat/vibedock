@@ -2,7 +2,7 @@ import { Check, Copy, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { accountUrl, PASS_XLM, readHoldings, txUrl, type Holdings } from '../chain';
 import { short, xlm } from '../format';
-import { Button, Card, Note, Out } from '../parts/ui';
+import { Button, Card, LinkButton, Note, Out } from '../parts/ui';
 import { usePlayer } from '../player';
 
 export function Wallet() {
@@ -12,7 +12,8 @@ export function Wallet() {
     <div className="mx-auto max-w-xl pt-20 text-center">
       <h1 className="text-5xl">No wallet connected</h1>
       <p className="mt-5 text-lg text-quiet">Connect one to see its balance, pay for passes with it and receive what your games earn.</p>
-      <Button className="mt-8" onClick={() => chooseWallet(true)}>Connect wallet</Button>
+      <div className="mt-8 flex flex-wrap justify-center gap-4"><Button onClick={() => chooseWallet(true)}>Connect wallet</Button><LinkButton href="#/games" look="plain">Play without one</LinkButton></div>
+      <p className="mt-6 text-sm text-quiet">Without a wallet you play on a free test account that lives in this browser.</p>
     </div>
   );
 }

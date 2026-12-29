@@ -5,12 +5,14 @@ import { GameCard } from '../parts/GameCard';
 import { Lineage } from '../parts/Lineage';
 import { LinkButton, Out } from '../parts/ui';
 import { usePlayer } from '../player';
+import { NotFound } from './NotFound';
 
 /** Everything somebody needs to build on a game: its code, its price, and what the original gets. */
 export function Remix({ id }: { id: number }) {
   const { games, gamesError } = usePlayer();
   const game = games?.find(g => g.id === id);
-  if (!game) return <p className="pt-20 text-center text-quiet">{gamesError ?? (games ? 'That game does not exist.' : 'Loading the game')}</p>;
+  if (!game && games) return <NotFound what="That game does not exist" />;
+  if (!game) return <p className="pt-20 text-center text-quiet">{gamesError ?? 'Loading the game'}</p>;
   const source = safeUrl(game.source);
   const remixes = games!.filter(g => g.parent?.game === id && g.open && !g.hidden);
   const free = canRemix(game, games!);
@@ -32,6 +34,7 @@ export function Remix({ id }: { id: number }) {
           {source && <p className="mt-6">The code is here: <Out href={source}>{source.replace('https://', '')}</Out></p>}
         </>
       ) : <p className="mt-4 max-w-2xl text-lg text-quiet">{ancestors(game, games!).length >= MAX_LINE - 1 ? 'This is already a remix of a remix, and a line holds three games. Remix one of the games it came from.' : 'Its owner has not opened it to remixes.'}</p>}
+      {!free && <div className="mt-7 flex flex-wrap gap-4"><LinkButton href="#/games">All games</LinkButton>{game.open && !game.hidden && <LinkButton look="plain" href={`#/play/${id}`}>Play it</LinkButton>}</div>}
       {remixes.length > 0 && <section className="mt-16"><h2 className="text-3xl">Remixes of it</h2><div className="mt-6 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">{remixes.map(g => <GameCard key={g.id} game={g} />)}</div></section>}
     </div>
   );
