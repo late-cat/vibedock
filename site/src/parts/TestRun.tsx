@@ -9,7 +9,7 @@ import { Button } from './ui';
 type State = 'yes' | 'no' | 'waiting';
 
 /** Runs a game exactly as players will get it, and shows what VibeDock hears from it, before anything is signed. */
-export function TestRun({ url, owner, paidOwners }: { url: string | null; owner?: string; paidOwners: string[] }) {
+export function TestRun({ url, owner, onNamed }: { url: string | null; owner?: string; onNamed: (url: string, owner: string | null) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [seen, setSeen] = useState({ playing: false, stopped: false });
@@ -20,11 +20,12 @@ export function TestRun({ url, owner, paidOwners }: { url: string | null; owner?
   useEffect(() => {
     if (!report) return;
     setNamed(report.owner);
+    onNamed(running!, report.owner);
     setSeen(s => ({ playing: s.playing || report.playing, stopped: s.stopped || !report.playing }));
-  }, [report]);
+  }, [report, running, onNamed]);
 
-  const claim = claimOf(owner, spoken ? { playing: false, owner: named } : null, paidOwners);
-  const snippet = `<script src="/kit.js"></script>\n<script>\n  VibeDock.init({\n    owner: '${owner ?? 'YOUR_ADDRESS'}',\n    isPlaying: () => game.state === 'playing',\n  });\n</script>`;
+  const claim = claimOf(owner, spoken ? { playing: false, owner: named } : null);
+  const snippet = `<script src="${location.origin}/kit.js" data-owner="${owner ?? 'YOUR_ADDRESS'}"></script>`;
   return (
     <section className="rounded-3xl border-2 border-ink bg-white p-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -37,18 +38,22 @@ export function TestRun({ url, owner, paidOwners }: { url: string | null; owner?
           <GameFrame ref={frame} url={running} title="Your game, test run" className="mt-4 aspect-video w-full rounded-2xl bg-ink" />
           <p className="mt-3 text-sm">If the box stays empty or shows an error, your host does not allow the game to be framed. Remove its <code>X-Frame-Options</code> header.</p>
           <ul className="mt-3 grid gap-2 text-sm" aria-live="polite">
-            <Line state={spoken ? 'yes' : 'waiting'}>{spoken ? 'The kit is talking to VibeDock' : 'Waiting for the kit. Without it, time counts while the game has focus'}</Line>
+            <Line state={spoken ? 'yes' : 'waiting'}>{spoken ? 'Your game is talking to VibeDock' : 'Waiting for the line below to answer. A game without it cannot earn'}</Line>
             <Line state={seen.playing ? 'yes' : 'waiting'}>{seen.playing ? 'It said when you were playing' : 'Start a round, and it should say you are playing'}</Line>
             <Line state={seen.stopped ? 'yes' : 'waiting'}>{seen.stopped ? 'It said when you were not playing' : 'Open a menu or pause, and it should say you stopped'}</Line>
-            <Line state={claim === 'verified' || claim === 'remix' ? 'yes' : claim === 'taken' ? 'no' : 'waiting'}>{claim === 'verified' ? 'It names you as its owner' : claim === 'remix' ? 'It names the original’s owner, who your remix pays' : claim === 'taken' ? `It names ${short(named!)} as its owner, not you. Its playtime would not count, unless you publish it as a remix of that game` : 'It names no owner yet, so somebody else could list it too'}</Line>
+            <Line state={claim === 'verified' ? 'yes' : claim === 'taken' ? 'no' : 'waiting'}>{claim === 'verified' ? 'It names you as its owner' : claim === 'taken' ? `It names ${short(named!)} as its owner, not you. It cannot earn for you. If this is your remix, put your own address in it` : 'It has to name your address, which proves the game is yours'}</Line>
           </ul>
         </>
       )}
-      <details className="mt-4">
-        <summary className="font-semibold text-violet-deep">Add the kit to your game</summary>
-        <p className="mt-3 text-sm text-quiet">Save <a className="font-semibold text-violet-deep underline" href="/kit.js" download>kit.js</a> next to your game and add this to its page. Naming yourself as owner means a copy of your listing by anybody else earns nothing here.</p>
-        <pre className="mt-3 overflow-x-auto rounded-2xl bg-ink p-4 text-sm text-white" tabIndex={0}>{snippet}</pre>
-        <CopyButton text={snippet} className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-violet-deep">Copy the code</CopyButton>
+      <details className="mt-4" open={claim !== 'verified'}>
+        <summary className="font-semibold text-violet-deep">Add one line to your game</summary>
+        <p className="mt-3 text-sm text-quiet">Paste this into your game’s main page, right after its title, and put the game online again. It carries your address, which proves the game is yours. Nothing else in the game changes.</p>
+        <pre className="mt-3 whitespace-pre-wrap rounded-2xl bg-ink p-4 text-sm text-white [overflow-wrap:anywhere]" tabIndex={0}>{snippet}</pre>
+        <CopyButton text={snippet} className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-violet-deep">Copy the line</CopyButton>
+        <ul className="mt-2 grid gap-2 text-sm text-quiet">
+          <li><b className="text-ink">Free menus:</b> without more, time counts while your game is on screen and in use. Add <code className="[overflow-wrap:anywhere]">{'<script>VibeDock.init({ isPlaying: () => game.state === "playing" })</script>'}</code> with your game’s own check, and menus cost nothing.</li>
+          <li><b className="text-ink">Only on VibeDock:</b> add the word <code>data-only</code> inside the tag, and your game’s own address sends people here instead of playing for free.</li>
+        </ul>
       </details>
     </section>
   );

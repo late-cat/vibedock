@@ -1,8 +1,9 @@
 import { Plus, X } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { isAddress, txUrl, type Game } from '../chain';
 import { safeUrl, short } from '../format';
 import { CopyButton } from '../parts/CopyButton';
+import { claimOf } from '../kit';
 import { readRepo } from '../github';
 import { ancestors, canRemix } from '../lineage';
 import { Lineage } from '../parts/Lineage';
@@ -65,6 +66,10 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
     try { setForm({ ...form, ...await readRepo(repo) }); } catch (e) { setError((e as Error).message); } finally { setReading(false); }
   };
   const link = safeUrl(form.url);
+  // the address the game itself named in the test run; a new link or account asks again
+  const [named, setNamed] = useState<{ url: string; owner: string | null } | null>(null);
+  const onNamed = useCallback((url: string, owner: string | null) => setNamed({ url, owner }), []);
+  const proven = (!!editing && link === safeUrl(editing.url)) || (named?.url === link && claimOf(account?.address, { playing: false, owner: named?.owner ?? null }) === 'verified');
   const copyOf = link ? games?.find(g => g.id !== editing?.id && g.open && safeUrl(g.url) === link) : undefined;
 
   const check = (): string | null => {
@@ -81,7 +86,8 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
       if (!isAddress(m.to)) return 'A teammate’s Stellar address is not right. Copy it again, it starts with G.';
       if (!(Number(m.percent) > 0)) return 'Every teammate needs a share above 0%.';
     }
-    return given >= 100 ? 'Leave a share for yourself.' : null;
+    if (given >= 100) return 'Leave a share for yourself.';
+    return proven ? null : 'Press “Run my game” first. It has to name your address, so nobody can earn from a game that is not theirs.';
   };
 
   const submit = async (e: FormEvent) => {
@@ -115,7 +121,7 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
   return (
     <div className="pt-14">
       <h1 className="text-5xl">{editing ? `Edit ${editing.title}` : filled ? 'Check and publish' : 'Publish your game'}</h1>
-      <p className="mt-4 max-w-2xl text-lg text-quiet">{editing ? 'Move it to a new link, change the picture or share it differently. New shares also apply to passes that are not settled yet.' : filled ? 'Your agent filled this in. Look it over, above all the shares, then publish.' : 'Host your game anywhere on the web and list it here. It is free, and nobody has to approve it.'}</p>
+      <p className="mt-4 max-w-2xl text-lg text-quiet">{editing ? 'Move it to a new link, change the picture or share it differently. New shares also apply to passes that are still open.' : filled ? 'Your agent filled this in. Look it over, above all the shares, then publish.' : 'Host your game anywhere on the web and list it here. It is free, and nobody has to approve it. One line in the game proves it is yours.'}</p>
       <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <form onSubmit={submit} className="grid content-start gap-5" noValidate>
           {!filled && !editing && (
@@ -151,8 +157,9 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
             ))}
             {team.length < 3 && <button type="button" onClick={() => setTeam([...team, { to: '', percent: '10' }])} className="mt-4 inline-flex items-center gap-2 font-semibold text-violet-deep"><Plus size={18} />Add a teammate</button>}
           </fieldset>
-          {copyOf && <Note>{`This link is already listed as “${copyOf.title}”.${copyOf.owner === account?.address ? ' You can edit that listing from your dashboard.' : ' If the game is yours, name yourself as its owner in the kit and only your listing counts.'}`}</Note>}
+          {copyOf && <Note>{`This link is already listed as “${copyOf.title}”.${copyOf.owner === account?.address ? ' You can edit that listing from your dashboard.' : ' If the game is yours, put your address in its kit, and only your listing earns.'}`}</Note>}
           {error && <Note>{error}</Note>}
+          {!proven && <p className="text-sm text-quiet">Before you publish, press <b>Run my game</b> once. It checks that the game names your address.</p>}
           <Button busy={busy} className="justify-self-start">{editing ? 'Save changes' : 'Publish'}</Button>
         </form>
         <aside className="grid grid-cols-[minmax(0,1fr)] content-start gap-7">
@@ -160,7 +167,7 @@ export function Publish({ query, editing }: { query: URLSearchParams; editing?: 
             <Cover game={{ id: (games?.length ?? 0) + 1, title: form.title || 'Your game', cover: form.cover }} className="aspect-video border-b-2 border-ink" key={form.cover} />
             <div className="p-5"><p className="font-heading text-2xl font-extrabold [overflow-wrap:anywhere]">{form.title || 'Your game'}</p><p className="mt-2 text-quiet [overflow-wrap:anywhere]">{form.about || 'Your description shows here.'}</p></div>
           </Card>
-          <TestRun url={safeUrl(form.url)} owner={account?.address} paidOwners={line.map(g => g.owner)} />
+          <TestRun url={safeUrl(form.url)} owner={account?.address} onNamed={onNamed} />
           {line[0] && <section><h2 className="mb-3 text-xl">Where a whole pass would go</h2><Lineage game={{ id: editing?.id ?? (games?.length ?? 0) + 1, title: form.title || 'Your remix', parent }} games={games ?? []} /></section>}
           {!filled && !editing && <div className="rounded-3xl bg-ink p-5 text-white"><h2 className="mb-4 text-xl">Or let your agent do it</h2><AgentPrompt /></div>}
         </aside>

@@ -1,16 +1,28 @@
-// VibeDock kit: tells the VibeDock page when somebody is really playing, so their pass can pay this game.
+// VibeDock kit: tells the VibeDock page whose game this is, and when somebody is really playing it. One line does it:
 //
-//   <script src="https://YOUR-VIBEDOCK-HOST/kit.js"></script>
-//   <script>VibeDock.init({ owner: 'G…', isPlaying: () => game.state === 'playing' })</script>
+//   <script src="https://vibedock-games.vercel.app/kit.js" data-owner="G…"></script>
 //
-// `owner` is the public address that lists the game. VibeDock pays no listing of this game made by anybody else.
-// It sends that address and one yes or no a second to the page that frames the game, and nothing else: no wallet, no
-// keys, no network requests. Outside VibeDock it does nothing. Without isPlaying, any visible tab with recent input counts as playing.
+// `data-owner` is the public address that lists the game. A game that names nobody earns nothing, and neither does a listing
+// made by anybody else, so nobody can earn from a stranger's link.
+//
+// Optional: any visible tab with recent input counts as playing, menus too, unless the game says better:
+//
+//   <script>VibeDock.init({ isPlaying: () => game.state === 'playing' })</script>
+//
+// Optional: add the word data-only, with the tag in the head right after the title, and the game runs only on VibeDock.
+// Anywhere else it does not load; people see a card that brings them to it. It is a door, not a lock: a game that runs in a
+// browser can be taken apart by somebody who knows how.
+//
+// The kit sends the owner's address and one yes or no a second to the page that frames the game, and nothing else: no wallet,
+// no keys, no network requests. This file can also be copied next to the game.
 (() => {
-  const VERSION = 2, IDLE_MS = 60_000;
+  const VERSION = 3, IDLE_MS = 60_000, SITE = 'https://vibedock-games.vercel.app';
+  const tag = document.currentScript?.dataset ?? {};
+  let owner = tag.owner || null, isPlaying = () => true, idleMs = IDLE_MS;
   let started = false, lastInput = 0;
 
-  function init({ owner = null, isPlaying = () => true, idleMs = IDLE_MS } = {}) {
+  function init(game = {}) {
+    ({ owner = owner, isPlaying = isPlaying, idleMs = idleMs } = game);
     if (started || window.parent === window) return;
     started = true;
     lastInput = performance.now();
@@ -32,6 +44,33 @@
     tick();
     setInterval(tick, 1000);
   }
+
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/;
+  // which site frames the game; browsers that do not say are given the benefit of the doubt
+  const host = window.parent === window ? null : location.ancestorOrigins?.[0] ?? SITE;
+  const here = host === SITE || (host && local.test(new URL(host).hostname)) || local.test(location.hostname);
+
+  function sendToVibeDock() {
+    const link = `${SITE}/#/find?link=${encodeURIComponent(location.origin + location.pathname)}`;
+    const title = document.title;
+    // everything after this script becomes hidden text, so none of the game loads. (window.stop() leaves Chrome never painting)
+    document.write('<body><main id="vibedock-card"></main><plaintext style="display:none">');
+    document.body.style.margin = '0';
+    const page = document.getElementById('vibedock-card');
+    page.style.cssText = 'min-height:100vh;display:grid;place-content:center;justify-items:center;gap:20px;padding:24px;box-sizing:border-box;background:#fffdf5;color:#1e293b;font:600 18px system-ui,sans-serif;text-align:center';
+    const h = document.createElement('h1');
+    h.textContent = title ? `${title} is on VibeDock` : 'This game is on VibeDock';
+    h.style.cssText = 'margin:0;font-size:clamp(28px,6vw,52px);font-weight:800;line-height:1.05';
+    const p = document.createElement('p');
+    p.textContent = 'Pay only for the minutes you play. The maker gets paid.';
+    p.style.margin = '0';
+    const a = document.createElement('a');
+    a.href = link; a.target = '_top'; a.textContent = 'Play it there';
+    a.style.cssText = 'padding:14px 28px;border:2px solid #1e293b;border-radius:99px;background:#7443e8;color:#fff;text-decoration:none;box-shadow:4px 4px 0 #1e293b';
+    page.append(h, p, a);
+  }
+  if ('only' in tag && !here) sendToVibeDock();
+  else if (owner) init();
 
   window.VibeDock = { init, version: VERSION };
 })();

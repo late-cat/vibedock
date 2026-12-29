@@ -11,13 +11,13 @@ export function readKit(data: unknown): KitReport | null {
 }
 
 /**
- * The game itself names its owner, from its own web address, so nobody who merely lists somebody else's link can claim it.
- * A copied game still names whoever made the original. Listed as a new game it is `taken` and earns nothing. Listed as a
- * remix it is a `remix`, because then the owner it names is being paid.
+ * The game itself names its owner, so a link proves nothing and the game's own code does. `verified`: it names whoever listed
+ * it, and it earns. `taken`: it names somebody else. `unproven`: it names nobody, so its lister may have pasted a stranger's
+ * link. Neither of those earns. A remix follows the same rule, or anybody could list an original's own link as its remix.
  */
-export type Claim = 'verified' | 'remix' | 'unclaimed' | 'taken';
-export const claimOf = (listedBy: string | undefined, kit: KitReport | null, paidOwners: string[] = []): Claim =>
-  !kit?.owner ? 'unclaimed' : kit.owner === listedBy ? 'verified' : paidOwners.includes(kit.owner) ? 'remix' : 'taken';
+export type Claim = 'verified' | 'unproven' | 'taken';
+export const claimOf = (listedBy: string | undefined, kit: KitReport | null): Claim =>
+  !kit?.owner ? 'unproven' : kit.owner === listedBy ? 'verified' : 'taken';
 
 /** The newest report from the kit inside `frame`. Null until it speaks, or when it has been silent for three seconds. */
 export function useKit(frame: RefObject<HTMLIFrameElement | null>, url: string | null) {
