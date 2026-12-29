@@ -22,7 +22,7 @@ No wallet and no sign-up needed. Runs on Stellar **testnet**, with test dollars 
 
 | Skywake | Jungle Sniper | Emberwing |
 | :---: | :---: | :---: |
-| [<img src="docs/media/skywake.gif" width="280" alt="Riding an electric hydrofoil past jumping dolphins" />](https://playsplit-beige.vercel.app/#/play/1) | [<img src="docs/media/jungle-sniper.gif" width="280" alt="Hunting in the jungle with a sniper rifle" />](https://playsplit-beige.vercel.app/#/play/2) | [<img src="docs/media/emberwing.gif" width="280" alt="Flying a dragon that burns a fortress city" />](https://playsplit-beige.vercel.app/#/play/3) |
+| [<img src="docs/media/skywake.gif" width="248" alt="Riding an electric hydrofoil past jumping dolphins" />](https://playsplit-beige.vercel.app/#/play/1) | [<img src="docs/media/jungle-sniper.gif" width="248" alt="Hunting in the jungle with a sniper rifle" />](https://playsplit-beige.vercel.app/#/play/2) | [<img src="docs/media/emberwing.gif" width="248" alt="Flying a dragon that burns a fortress city" />](https://playsplit-beige.vercel.app/#/play/3) |
 | Ride an electric hydrofoil | One shot, read the wind | Burn cities from dragonback |
 
 ## How it works
@@ -38,7 +38,7 @@ No wallet and no sign-up needed. Runs on Stellar **testnet**, with test dollars 
 
 | The receipt | Choosing a wallet |
 | :---: | :---: |
-| <img src="docs/media/receipt.jpg" width="420" alt="A receipt showing 3.48 dollars to Skywake, 1.27 to Emberwing and a 25 cent fee" /> | <img src="docs/media/wallets.jpg" width="420" alt="The wallet dialog with Varial, xBull and Albedo" /> |
+| <img src="docs/media/receipt.jpg" width="385" alt="A receipt showing 3.48 dollars to Skywake, 1.27 to Emberwing and a 25 cent fee" /> | <img src="docs/media/wallets.jpg" width="385" alt="The wallet dialog with Varial, xBull and Albedo" /> |
 
 **A wallet is asked once.** It pays for the pass, owns the games you publish and receives what they earn. A key kept in the browser
 signs the playtime, so no wallet window interrupts a game, and that key can only spend the pass it was given.
