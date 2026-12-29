@@ -75,12 +75,13 @@
 
 /* then the second half of the name opens along its middle, a pass split three ways runs through the gap, and it closes */
 .word-split { display: inline-block; position: relative; animation: word-hide 1.9s step-end 2.9s; }
-.word-half, .word-cut { position: absolute; opacity: 0; animation: 1.9s 2.9s; will-change: transform; }
-.word-half { inset: 0; font-style: normal; color: var(--color-ink); animation-name: word-half; }
+/* each animation is named in full: the build shrinks a nameless one to none, and the word would vanish */
+.word-half, .word-cut { position: absolute; opacity: 0; will-change: transform; }
+.word-half { inset: 0; font-style: normal; color: var(--color-ink); animation: word-half 1.9s 2.9s; }
 .word-half::before { content: attr(data-text); }
 .word-half:nth-of-type(1) { --open: 1.5px, -3px; clip-path: inset(-30% -20% 42% -20%); }
 .word-half:nth-of-type(2) { --open: -1.5px, 3px; clip-path: inset(57.5% -20% -30% -20%); }
-.word-cut { inset: calc(57.75% - 1.25px) -3px auto 1px; height: 2.5px; border-radius: 2px; background: linear-gradient(90deg, var(--color-violet) 39%, var(--color-pink) 39% 67%, var(--color-amber) 67%); animation-name: word-cut; }
+.word-cut { inset: calc(57.75% - 1.25px) -3px auto 1px; height: 2.5px; border-radius: 2px; background: linear-gradient(90deg, var(--color-violet) 39%, var(--color-pink) 39% 67%, var(--color-amber) 67%); animation: word-cut 1.9s 2.9s; }
 @keyframes word-hide { 0% { color: transparent; } 100% { color: inherit; } }
 @keyframes word-half {
   0% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
