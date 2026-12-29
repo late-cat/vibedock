@@ -38,8 +38,13 @@ The player only opened Night Shift. The game it was made from got paid in the sa
 | Who can check the maths | The network | The store | The platform | **Anyone, for every payout** |
 | When somebody remixes your game | Nothing | Nothing | Nothing | **You are paid, by contract** |
 
-Paying the maker of an original is not a new idea: [Story](https://docs.story.foundation/concepts/royalty-module/overview.md) does it for registered
-IP. What we have not found anywhere else is this: royalties that follow a game's **playtime**, from a player's own pass, through a line of remixes.
+**What is new and what is not.** Paying the maker of an original is not a new idea. [Story](https://docs.story.foundation/concepts/royalty-module/overview.md)
+does it on chain for registered IP. [YouGame](https://yougame.co/terms) lets game makers charge for remixes on its own platform, through
+purchases counted in its own coins. We looked for all of these together and did not find them elsewhere:
+
+1. The royalty follows **minutes played**, so a remix pays its original even if nobody buys anything in it.
+2. A **public contract** splits and holds the money. We cannot change a rate, pause a payout or keep a balance.
+3. The game stays **on the maker's own host**. A listing is one link, and it can point anywhere.
 
 ### The hard parts
 
