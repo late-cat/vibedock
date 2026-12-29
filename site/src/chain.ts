@@ -198,11 +198,13 @@ export class Account {
 
   async publish(g: Listing): Promise<string> {
     await this.ready();
-    const once = () => send(this.app.publish({ owner: this.address, ...g }));
-    try { return await once(); } catch (e) {
-      // two makers publishing in the same second ask for the same number, and one is refused. Nothing happened, so go again
-      if ((e as Error).cause instanceof Failed) return once();
-      throw e;
+    for (let tries = 1; ; tries++) {
+      try { return await send(this.app.publish({ owner: this.address, ...g })); } catch (e) {
+        // makers publishing in the same second ask for the same number, and all but one are refused. Nothing happened
+        // to the others, so they go again, each after its own short wait
+        if (!((e as Error).cause instanceof Failed) || tries === 4) throw e;
+        await new Promise(r => setTimeout(r, Math.random() * 3_000));
+      }
     }
   }
 
