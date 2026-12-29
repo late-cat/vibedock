@@ -62,14 +62,18 @@ purchases counted in its own coins. We looked for all of these together and did 
 | Players could claim hours they never played | The contract refuses more seconds than have really passed, over all games together, and never charges more than the pass holds | [`log_play`](contracts/vibedock/src/lib.rs) |
 | Farming your own game | A pass never pays out more than was paid in, so it costs the 5% fee every time. Your own playtime does not lift your game up the list either | [`farming_your_own_game_loses_the_fee`](contracts/vibedock/src/test.rs) |
 
-## Games to try
+## Featured games to try
+
+Three full 3D games by the same author, listed here to show VibeDock with games worth paying for. Together they are about 16,000
+lines of JavaScript on Three.js, with no game engine, and each has its own open repository.
 
 | Skywake | Jungle Sniper | Emberwing |
 | :---: | :---: | :---: |
 | [<img src="docs/media/skywake.gif" width="248" alt="Riding an electric hydrofoil past jumping dolphins" />](https://vibedock-games.vercel.app/#/play/1) | [<img src="docs/media/jungle-sniper.gif" width="248" alt="Hunting in the jungle with a sniper rifle" />](https://vibedock-games.vercel.app/#/play/2) | [<img src="docs/media/emberwing.gif" width="248" alt="Flying a dragon that burns a fortress city" />](https://vibedock-games.vercel.app/#/play/3) |
-| Ride an electric hydrofoil | One shot, read the wind | Burn cities from dragonback |
+| **Ride an electric hydrofoil.** Three bays, real lift and balance, living water, dolphins and a voiced coach | **One shot, read the wind.** Five hunts from dawn to midnight, bullet drop, wildlife that reacts, a monsoon | **Burn cities from dragonback.** Three chapters, a dragon with 55 bones, towns that catch fire and fall |
+| [**▶ Play**](https://vibedock-games.vercel.app/#/play/1) · [**Source code**](https://github.com/late-cat/skywake) | [**▶ Play**](https://vibedock-games.vercel.app/#/play/2) · [**Source code**](https://github.com/late-cat/jungle-sniper) | [**▶ Play**](https://vibedock-games.vercel.app/#/play/3) · [**Source code**](https://github.com/late-cat/emberwing) |
 
-They play only here. Opened at its own address, each one shows a card that leads to its page on VibeDock.
+They play only on VibeDock. Opened at its own address, each one shows a card that leads back here.
 
 Two small games are there to copy from: [Orbit Hop](docs/games/orbit-hop/index.html), one open file, and
 [Night Shift](docs/games/night-shift/index.html), a remix of it.
