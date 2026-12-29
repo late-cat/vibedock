@@ -5,15 +5,16 @@
 // `data-owner` is the public address that lists the game. A game that names nobody earns nothing, and neither does a listing
 // made by anybody else, so nobody can earn from a stranger's link.
 //
-// Optional: any visible tab with recent input counts as playing, menus too, unless the game says better:
+// The meter runs from the moment the pass is paid, menus too, while the tab is visible and somebody touched something in the
+// last minute. Optional: tell it when the player has paused, and a pause is free:
 //
-//   <script>VibeDock.init({ isPlaying: () => game.state === 'playing' })</script>
+//   <script>VibeDock.init({ isPlaying: () => game.state !== 'paused' })</script>
 //
 // Optional: add the word data-only, with the tag in the head right after the title, and the game runs only on VibeDock.
 // Anywhere else it does not load; people see a card that brings them to it. It is a door, not a lock: a game that runs in a
 // browser can be taken apart by somebody who knows how.
 //
-// The kit sends the owner's address and one yes or no a second to the page that frames the game, and nothing else: no wallet,
+// The kit sends the owner's address and a yes or no, about once a second, to the page that frames the game, and nothing else: no wallet,
 // no keys, no network requests. This file can also be copied next to the game.
 (() => {
   const VERSION = 3, IDLE_MS = 60_000, SITE = 'https://vibedock-games.vercel.app';
@@ -27,27 +28,35 @@
     started = true;
     lastInput = performance.now();
     const touch = () => { lastInput = performance.now(); };
+    // VibeDock focuses the game as the pass opens, so somebody who waited there is not taken for idle
+    addEventListener('focus', touch);
     for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'])
       addEventListener(type, touch, { capture: true, passive: true });
 
     const padUsed = () => [...(navigator.getGamepads?.() ?? [])].some(p =>
       p && (p.buttons.some(b => b.pressed) || p.axes.some(a => Math.abs(a) > 0.3)));
 
+    let said = null, saidAt = 0;
     const tick = () => {
       if (padUsed()) touch();
       let playing = false;
       try { playing = !!isPlaying(); } catch (e) { console.warn('[vibedock] isPlaying failed', e); }
       playing = playing && !document.hidden && performance.now() - lastInput < idleMs;
+      // a change is told at once, so the meter starts and stops with the game; otherwise once a second is enough
+      if (playing === said && performance.now() - saidAt < 1000) return;
+      said = playing; saidAt = performance.now();
       // the message holds nothing private, so any framing page may read it
       window.parent.postMessage({ source: 'vibedock-kit', version: VERSION, playing, owner }, '*');
     };
     tick();
-    setInterval(tick, 1000);
+    setInterval(tick, 100);
   }
 
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/;
-  // which site frames the game; browsers that do not say are given the benefit of the doubt
-  const host = window.parent === window ? null : location.ancestorOrigins?.[0] ?? SITE;
+  // which site frames the game. Firefox has no ancestorOrigins, but it names the page that opened the frame. A browser that
+  // tells neither, or a game that moved on to another page of its own, is given the benefit of the doubt
+  const opener = document.referrer && new URL(document.referrer).origin;
+  const host = window.parent === window ? null : location.ancestorOrigins?.[0] ?? (opener && opener !== location.origin ? opener : SITE);
   const here = host === SITE || (host && local.test(new URL(host).hostname)) || local.test(location.hostname);
 
   function sendToVibeDock() {

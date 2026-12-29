@@ -1,7 +1,7 @@
 # Publish a web game on VibeDock
 
 You are helping a game's maker publish it on VibeDock, where players pay a game by the minute, only
-while they play it. You prepare everything. The maker checks it and presses Publish. Never ask for, read or store a secret key.
+while it is open in front of them. You prepare everything. The maker checks it and presses Publish. Never ask for, read or store a secret key.
 
 `HOST` below is the site you fetched this file from.
 
@@ -14,23 +14,23 @@ One line in the head of the game's page, right after the title. Nothing about th
 ```
 
 - `data-owner` is required: the maker's public address, the one that will press Publish. A game that names nobody earns
-  nothing, so nobody can earn from a link they merely pasted. Ask the maker for it. It is shown under **Who gets paid** on
-  `HOST/#/publish`, starts with `G` and is safe to share. Never put in any other address.
+  nothing, so nobody can earn from a link they merely pasted. Ask the maker for it. With their wallet connected it is
+  shown under **Who gets paid** on `HOST/#/publish`. It starts with `G` and is safe to share. Never put in any other address.
 - `data-only` makes the game run only on VibeDock. Opened at its own address it does not load, and people see a card that
   brings them to its listing. Leave the word out if the maker wants the game to stay free elsewhere. It still runs on
   localhost. Tell the maker which one you chose.
 - Deploy the game with the line before the maker publishes: the site checks.
 
-Without more, time counts while the game is visible and in use, menus too. It is fairer to players to say when they are
-really playing. Do this when it takes a line or two, after the game's state exists:
+The meter runs while the game is visible and in use, menus too. If the game can be paused, tell the kit, so that a pause is
+free. Do this when it takes a line or two, after the game's state exists:
 
 ```html
 <script>
-  VibeDock.init({ isPlaying: () => /* true only while the player is in control */ game.state === 'playing' });
+  VibeDock.init({ isPlaying: () => /* false while paused */ game.state !== 'paused' });
 </script>
 ```
 
-- Find how the game marks menu, loading, paused, playing and finished. `isPlaying` must be true only for playing.
+- Find how the game marks a pause. If it has none, leave this out.
 - Inside a module, call `window.VibeDock?.init(...)`.
 - The kit already ignores hidden tabs and players who touched nothing for a minute. Do not add your own timer.
 - Do not report playtime that did not happen. Players see the meter while they play.
@@ -65,7 +65,7 @@ Check with `curl -sI GAME_URL`. If the maker has not deployed the game yet, ask 
 | `about` | One or two plain sentences, up to 280 bytes |
 | `cover` | Optional https address of a wide screenshot, up to 256 bytes |
 | `source` | Optional https address of the code, for people who want to remix it |
-| `royalty` | Optional, 0 to 50. The percent of a remix's earnings that comes back to this game. 0 keeps it closed to remixes |
+| `royalty` | Optional, 0 to 50. The percent of a remix's earnings that comes back to this game. 15 if left out. 0 keeps it closed to remixes |
 | `remix` | Only for a remix: the number of the game it came from |
 | `team` | Optional, up to three teammates as `ADDRESS:PERCENT`, separated by commas. The maker gets the rest |
 
@@ -80,4 +80,4 @@ HOST/#/publish?title=...&url=...&about=...&cover=...&team=G...:20,G...:10&source
 ```
 
 It opens the publishing page with everything filled in. Tell them what you put in each field and who gets which share, and
-ask them to use **Run my game** on that page, check the listing and press Publish. The game is then on the home page and earning, with no approval step.
+ask them to use **Check my game** on that page, check the listing and press Publish. The game is then on the home page and earning, with no approval step.
