@@ -73,6 +73,9 @@ lines of JavaScript on Three.js, with no game engine, and each has its own open 
 | **Ride an electric hydrofoil.** Three bays, real lift and balance, living water, dolphins and a voiced coach | **One shot, read the wind.** Five hunts from dawn to midnight, bullet drop, wildlife that reacts, a monsoon | **Burn cities from dragonback.** Three chapters, a dragon with 55 bones, towns that catch fire and fall |
 | [**▶ Play**](https://vibedock-games.vercel.app/#/play/1) · [**Source code**](https://github.com/late-cat/skywake) | [**▶ Play**](https://vibedock-games.vercel.app/#/play/2) · [**Source code**](https://github.com/late-cat/jungle-sniper) | [**▶ Play**](https://vibedock-games.vercel.app/#/play/3) · [**Source code**](https://github.com/late-cat/emberwing) |
 
+**You need no wallet and no XLM for any of the three.** Press Play, and the site makes a test account and fills it with free test
+money. The meter then runs exactly as it would for a paying player. With a wallet connected, it asks that wallet instead.
+
 They play only on VibeDock. Opened at its own address, each one shows a card that leads back here.
 
 Two small games are there to copy from: [Orbit Hop](docs/games/orbit-hop/index.html), one open file, and
