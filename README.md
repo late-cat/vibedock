@@ -71,7 +71,7 @@ can only spend the pass it was given.
 | **Change it any time** | New link, new picture, new shares, closed or open again. Only the owner's signature can do it |
 | **Shared earnings** | Up to three teammates, paid by the contract. Addresses are checked for typing slips |
 | **Your numbers** | Players, passes, time and money for each game over the last 7 days, with a CSV for your books. All of it is read from contract events |
-| **Safe framing** | Games run in a sandbox without access to the wallet, the page, the camera, the microphone or payments. The site sends a strict [security policy](site/public/_headers) |
+| **Safe framing** | Games run in a sandbox without access to the wallet, the page, the camera, the microphone or payments. The site sends a strict [security policy](site/vercel.json) |
 
 ### On testnet
 
