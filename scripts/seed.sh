@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app=$(sed -n 's/.*"app": "\(.*\)".*/\1/p' site/src/deployment.json)
-COVERS=${COVERS:-https://playsplit.pages.dev/covers}
+COVERS=${COVERS:-https://playsplit-beige.vercel.app/covers}
 key() { stellar --quiet keys public-key "$1"; }
 creator=$(key playsplit-creator); artist=$(key playsplit-artist); sound=$(key playsplit-sound)
 list() { # title url cover about splits

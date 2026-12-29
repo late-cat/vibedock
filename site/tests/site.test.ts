@@ -25,7 +25,7 @@ test('only https links from other sites are opened', () => {
 });
 
 test('clips exist only for the launch covers', () => {
-  assert.equal(clipUrl('https://playsplit.pages.dev/covers/skywake.jpg'), '/covers/skywake.mp4');
+  assert.equal(clipUrl('https://playsplit-beige.vercel.app/covers/skywake.jpg'), '/covers/skywake.mp4');
   assert.equal(clipUrl('https://example.com/covers/skywake.jpg'), null);
   assert.equal(coverUrl('https://example.com/a.jpg'), 'https://example.com/a.jpg');
 });
