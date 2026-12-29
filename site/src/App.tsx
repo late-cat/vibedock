@@ -1,0 +1,87 @@
+import { useEffect, useState } from 'react';
+import { Creator } from './pages/Creator';
+import { Home } from './pages/Home';
+import { Play } from './pages/Play';
+import { Publish } from './pages/Publish';
+import { Wallet as WalletIcon } from 'lucide-react';
+import { Wallet } from './pages/Wallet';
+import { contractUrl, deployment, readHoldings } from './chain';
+import { short } from './format';
+import { usePlayer } from './player';
+import { Logo } from './parts/Logo';
+import { WalletDialog } from './parts/WalletDialog';
+import { Out } from './parts/ui';
+
+/** Pages live after the hash, so the built site works on any static host: #/play/3, #/publish?title=… */
+function useRoute() {
+  const read = () => location.hash.replace(/^#/, '') || '/';
+  const [route, setRoute] = useState(read);
+  useEffect(() => {
+    const on = () => { setRoute(read()); if (location.hash.startsWith('#/')) scrollTo(0, 0); };
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  }, []);
+  const [path, query = ''] = route.split('?');
+  return { path, query: new URLSearchParams(query) };
+}
+
+const Header = ({ path }: { path: string }) => (
+  <header className="sticky top-3 z-20 mx-auto mt-3 w-[min(94vw,72rem)]">
+    <nav className="pop flex h-16 items-center gap-1 rounded-full border-2 border-ink bg-white pl-4 pr-3 sm:gap-2" aria-label="Main">
+      <a href="#/" className="mr-auto flex items-center gap-2 font-heading text-xl font-extrabold"><Logo /></a>
+      {[['#/creator', 'Earnings', '/creator'], ['#/publish', 'Publish', '/publish']].map(([href, label, at]) => (
+        <a key={href} href={href} aria-current={path === at ? 'page' : undefined} className="rounded-full px-2 py-2 text-sm font-semibold hover:bg-amber aria-[current]:bg-ink aria-[current]:text-white sm:px-4 sm:text-base">{label}{at === '/publish' && <span className="max-sm:sr-only"> a game</span>}</a>
+      ))}
+      <WalletButton here={path === '/wallet'} />
+    </nav>
+  </header>
+);
+
+function WalletButton({ here }: { here: boolean }) {
+  const { wallet, chooseWallet } = usePlayer();
+  const [balance, setBalance] = useState<string | null>(null);
+  useEffect(() => {
+    if (!wallet) return;
+    let live = true;
+    const read = () => readHoldings(wallet.address).then(h => { if (live) setBalance(h?.xlm ?? '0'); }, () => {});
+    void read();
+    const timer = setInterval(() => { if (!document.hidden) void read(); }, 20_000);
+    return () => { live = false; clearInterval(timer); };
+  }, [wallet]);
+  const look = 'ml-1 flex h-11 items-center gap-2 rounded-full border-2 border-ink bg-violet-deep font-heading text-sm font-bold text-white transition-colors hover:bg-ink sm:text-base';
+  if (!wallet) return <button type="button" onClick={() => chooseWallet(true)} className={`${look} px-3 sm:px-5`}><WalletIcon size={18} aria-hidden /><span>Connect<span className="max-sm:sr-only"> wallet</span></span></button>;
+  return (
+    <a href="#/wallet" aria-current={here ? 'page' : undefined} className={`${look} pl-1 pr-1 sm:pl-4`}>
+      <WalletIcon size={18} aria-hidden className="max-sm:hidden" /><span className="max-sm:sr-only">{short(wallet.address)}</span>
+      <span className="grid h-8 min-w-16 place-items-center whitespace-nowrap rounded-full bg-white px-3 text-sm tabular-nums text-ink">{balance === null ? '…' : `${Math.floor(Number(balance)).toLocaleString('en-US')} XLM`}</span>
+    </a>
+  );
+}
+
+const Footer = () => (
+  <footer className="mt-24 border-t-2 border-ink bg-white">
+    <div className="mx-auto flex w-[min(92vw,70rem)] flex-wrap gap-x-8 gap-y-3 py-10 text-sm text-quiet">
+      <p className="mr-auto max-w-md">Playsplit runs on Stellar testnet. The dollars here are test dollars with no real value.</p>
+      <Out href={contractUrl(deployment.app)}>Contract</Out>
+      <Out href="https://github.com/late-cat/playsplit">Source</Out>
+      <a href="/agent.md" className="inline-block py-2.5 font-semibold text-violet-deep underline decoration-2 underline-offset-2">Publishing guide</a>
+    </div>
+  </footer>
+);
+
+export function App() {
+  const { path, query } = useRoute();
+  const { choosingWallet } = usePlayer();
+  const play = path.match(/^\/play\/(\d+)$/);
+  if (play) return <Play key={play[1]} id={Number(play[1])} />;
+  return (
+    <>
+      <Header path={path} />
+      {choosingWallet && <WalletDialog />}
+      <main className="mx-auto min-h-[70vh] w-[min(92vw,70rem)]">
+        {path === '/creator' ? <Creator /> : path === '/wallet' ? <Wallet /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : <Home />}
+      </main>
+      <Footer />
+    </>
+  );
+}
