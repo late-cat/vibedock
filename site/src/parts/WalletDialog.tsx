@@ -37,19 +37,21 @@ export function WalletDialog() {
     <dialog ref={ref} onClose={() => chooseWallet(false)} onClick={e => { if (e.target === ref.current) ref.current?.close(); }} aria-labelledby="wallet-title" className="m-auto w-[min(92vw,26rem)] animate-pop-in rounded-3xl border-2 border-ink bg-paper p-0 text-ink shadow-[8px_8px_0_0_var(--color-violet)] backdrop:bg-ink/60">
       <div className="p-6">
         <div className="flex items-center">
-          <h2 id="wallet-title" tabIndex={-1} className="text-2xl outline-none">Connect a wallet</h2>
+          <h2 id="wallet-title" tabIndex={-1} className="text-2xl outline-none">Choose your wallet</h2>
           <button type="button" aria-label="Close" onClick={() => ref.current?.close()} className="-mr-2 ml-auto grid size-11 place-items-center rounded-full hover:bg-amber"><X size={20} aria-hidden /></button>
         </div>
         {canPasskey() && <>
-          <button type="button" disabled={!!step} onClick={() => pick('passkey')} className={`mt-5 ${ROW} ${step && step.id !== 'passkey' ? 'opacity-50' : ''}`}>
+          <h3 className="mt-5 text-lg">New here? Make a wallet</h3>
+          <button type="button" disabled={!!step} onClick={() => pick('passkey')} className={`mt-2 ${ROW} ${step && step.id !== 'passkey' ? 'opacity-50' : ''}`}>
             <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink" style={{ background: TONE.passkey }}><Fingerprint size={22} /></span>
-            <span className="min-w-0 grow"><b className="block font-heading text-lg leading-tight">Passkey</b><span className="text-sm text-quiet" role={step?.id === 'passkey' ? 'status' : undefined}>{step?.id === 'passkey' ? 'Approve it on this device. Then it takes about 10 seconds' : 'Your fingerprint, face or screen lock. Nothing to install'}</span></span>
+            <span className="min-w-0 grow"><b className="block font-heading text-lg leading-tight">Passkey wallet</b><span className="text-sm text-quiet" role={step?.id === 'passkey' ? 'status' : undefined}>{step?.id === 'passkey' ? 'Approve it on this device. Then it takes about 10 seconds' : 'A new Stellar wallet that opens with your fingerprint or face. Nothing to install'}</span></span>
             {step?.id === 'passkey' ? <Loader2 size={20} className="shrink-0 animate-spin" aria-hidden /> : <ChevronRight size={20} className="shrink-0" aria-hidden />}
           </button>
-          <button type="button" disabled={!!step} onClick={() => pick('passkey', true)} className="mt-1 min-h-11 text-sm font-semibold text-violet-deep disabled:opacity-50">I made my passkey on another device</button>
+          <button type="button" disabled={!!step} onClick={() => pick('passkey', true)} className="mt-1 min-h-11 text-sm font-semibold text-violet-deep disabled:opacity-50">I already made one on another device</button>
         </>}
-        <p className="mt-3 text-sm text-quiet">Or use a Stellar wallet, set to Test Net.</p>
-        <ul className="mt-3 grid gap-3">
+        <h3 className="mt-4 text-lg">Have a Stellar wallet? Connect it</h3>
+        <p className="text-sm text-quiet">Set it to Test Net first.</p>
+        <ul className="mt-2 grid gap-3">
           {WALLETS.map(w => {
             const busy = step?.id === w.id;
             const missing = installed[w.id] === false;
@@ -65,7 +67,7 @@ export function WalletDialog() {
           })}
         </ul>
         {error && <div className="mt-4"><Note>{error}</Note></div>}
-        <p className="mt-5 text-sm text-quiet">Every game is paid from your wallet, by the minute. On Test Net the XLM is free.</p>
+        <p className="mt-5 text-sm text-quiet">Whichever you choose pays for your games, by the minute, and gets back what you do not use.</p>
       </div>
     </dialog>
   );

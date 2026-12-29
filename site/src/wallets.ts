@@ -103,6 +103,6 @@ export function provesAddress(message: string, signature: string, address: strin
 export const WALLETS: Wallet[] = [freighter, xbull, albedo];
 export const walletById = (id: string | null) => WALLETS.find(w => w.id === id);
 /** Not a wallet from somewhere else: this site makes the account. See `passkey.ts`. */
-export const PASSKEY = 'Passkey';
+export const PASSKEY = 'Passkey wallet';
 /** Browsers keep passkeys for named sites only, and only on secure ones. */
 export const canPasskey = () => 'PublicKeyCredential' in window && isSecureContext && !/^[\d.]+$/.test(location.hostname);

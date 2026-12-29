@@ -283,10 +283,16 @@ export class Account {
   /** Only for the key made in this browser. A wallet never shows its key. */
   get secret() { return this.key?.secret() ?? null; }
 
-  /** Make sure the account exists. Testnet gives new accounts free XLM for fees. */
+  get isPasskey() { return !!this.fees; }
+
+  /** Make sure the account that pays the network fees exists. A passkey's own balance is never filled without asking. */
   async ready(): Promise<void> {
-    if (this.fees) await this.sender.ready();
-    if (await this.exists()) return;
+    if (this.fees) return this.sender.ready();
+    if (!(await this.exists())) await this.fund();
+  }
+
+  /** Free test XLM for an account that never held any. Testnet only. */
+  async fund(): Promise<void> {
     const r = await fetch(`${FRIENDBOT}?addr=${this.address}`);
     // a 400 also means "already funded", which happens when two tabs start at once
     if (!r.ok && !(await this.exists())) throw new Error('Stellar testnet could not create your account. Please try again.');
@@ -311,7 +317,7 @@ export class Account {
 
   /** XLM's own contract refuses too large an amount with a bare number, so it is said in words here first. */
   private async holds(amount: number) {
-    if (Number((await readHoldings(this.address))?.xlm ?? 0) < amount) throw new Error(`There is not enough XLM in this account for ${amount} XLM.`);
+    if (Number((await readHoldings(this.address))?.xlm ?? 0) < amount) throw new Error(`There is not enough XLM in this wallet for ${amount} XLM. Add some on the Wallet page.`);
   }
 
   /** Plain XLM, from this account to any other. Creates the other account if it is new. */

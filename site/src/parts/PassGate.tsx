@@ -1,11 +1,16 @@
 import { Loader2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { PASS_XLM, PER_MINUTE } from '../chain';
-import { dollars } from '../format';
+import { dollars, xlm } from '../format';
 import { PASSKEY } from '../wallets';
 import { useCover } from '../useCover';
 import { usePlayer } from '../player';
-import { Button, LinkButton } from './ui';
+import { useHoldings } from '../useHoldings';
+import { AddMoney } from './AddMoney';
+import { Button, LinkButton, Note } from './ui';
+
+/** What a wallet's own account has to keep for itself, and for the network fee. */
+const ROOM_XLM = 3;
 
 /** What stands between a visitor and a game until a pass is open: nobody plays without one, and nobody pays without knowing. */
 export type Gate = 'start' | 'waiting' | 'opening' | 'used-up' | 'finishing' | 'taken' | 'unproven' | 'closed';
@@ -19,7 +24,9 @@ const STOPS: Partial<Record<Gate, [title: string, why: string]>> = {
 export function PassGate({ gate, title, cover, walletName, onStart, onFinish }: { gate: Gate; title: string; cover: string; walletName: string | null; onStart: () => void; onFinish: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
-  const { chooseWallet } = usePlayer();
+  const { chooseWallet, wallet } = usePlayer();
+  const { holdings, error, load } = useHoldings(wallet?.address);
+  const enough = !!holdings && Number(holdings.xlm) >= PASS_XLM + (wallet?.isPasskey ? 0 : ROOM_XLM);
   const stop = STOPS[gate], picture = useCover(cover);
   const wait = gate === 'waiting' ? 'Loading the game' : gate === 'opening' ? (walletName ? `Approve ${PASS_XLM} test XLM ${walletName === PASSKEY ? 'with your passkey' : `in ${walletName}`}` : 'Opening your pass') : gate === 'finishing' ? 'Paying the makers and sending the rest back' : null;
   return (
@@ -34,12 +41,21 @@ export function PassGate({ gate, title, cover, walletName, onStart, onFinish }: 
             <h2 className="text-3xl">Play {title}</h2>
             <p className="mt-2 text-lg"><b>{dollars(PER_MINUTE)} a minute</b>, from the moment your pass opens.</p>
             <ol className="mt-5 grid gap-2.5 border-y-2 border-dashed border-line py-4">
+              {holdings && <li className="flex justify-between gap-4"><span>In your {walletName === PASSKEY ? 'passkey wallet' : 'wallet'}</span><b className="tabular-nums">{xlm(holdings.xlm)} test XLM</b></li>}
               <li className="flex justify-between gap-4"><span>Goes on your pass</span><b className="tabular-nums">{PASS_XLM} test XLM, $5</b></li>
               <li className="flex justify-between gap-4"><span>While you pause or step away</span><b>Not charged</b></li>
               <li className="flex justify-between gap-4"><span>What you do not use</span><b>Comes back to you</b></li>
             </ol>
-            <p className="mt-4 text-sm text-quiet">{walletName ? walletName === PASSKEY ? 'Your device asks for your fingerprint, face or screen lock.' : `${walletName} asks you to approve it.` : 'It runs on Stellar’s test network, so you pay with free test XLM. No wallet yet? Make one here with your fingerprint.'}</p>
-            {gate === 'start' && (walletName ? <Button className="mt-5 w-full" onClick={onStart}>Pay {PASS_XLM} test XLM and play</Button> : <Button className="mt-5 w-full" onClick={() => chooseWallet(true)}>Connect a wallet to play</Button>)}
+            {!wallet ? <>
+              <p className="mt-4 text-sm text-quiet">It runs on Stellar’s test network, so you pay with free test XLM. No wallet yet? Make one here with your fingerprint.</p>
+              {gate === 'start' && <Button className="mt-5 w-full" onClick={() => chooseWallet(true)}>Connect a wallet to play</Button>}
+            </> : gate === 'start' && (enough ? <>
+              <p className="mt-4 text-sm text-quiet">{walletName === PASSKEY ? 'Your device asks for your fingerprint, face or screen lock.' : `${walletName} asks you to approve it.`}</p>
+              <Button className="mt-5 w-full" onClick={onStart}>Pay {PASS_XLM} test XLM and play</Button>
+            </> : holdings === undefined ? error ? <div className="mt-4"><Note>{error}</Note></div> : <p role="status" className="mt-4 text-quiet">Reading your balance</p> : <div className="mt-4">
+              <h3 className="mb-3 text-xl">{holdings ? `This pass takes ${PASS_XLM} test XLM` : walletName === PASSKEY ? 'Your new wallet is ready, and empty' : 'This wallet is empty'}</h3>
+              <AddMoney account={wallet} holdings={holdings} onAdded={load} />
+            </div>)}
           </>}
         {wait && <p role="status" className="mt-5 flex min-h-12 items-center gap-3 font-semibold"><Loader2 size={20} className="shrink-0 animate-spin" aria-hidden /><span>{wait}{gate === 'opening' && <span className="block text-sm font-normal text-quiet">After you approve, it usually takes about 15 seconds.</span>}</span></p>}
       </div>

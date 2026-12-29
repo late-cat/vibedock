@@ -1,9 +1,11 @@
 import { Check, Copy, Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { accountUrl, isAddress, PASS_XLM, readHoldings, txUrl, type Holdings } from '../chain';
+import { useState, type FormEvent } from 'react';
+import { accountUrl, isAddress, PASS_XLM, txUrl } from '../chain';
 import { short, xlm } from '../format';
+import { AddMoney } from '../parts/AddMoney';
 import { Button, Card, LinkButton, Note, Out } from '../parts/ui';
 import { usePlayer } from '../player';
+import { useHoldings } from '../useHoldings';
 
 export function Wallet() {
   const { wallet, chooseWallet } = usePlayer();
@@ -21,26 +23,10 @@ export function Wallet() {
 function Connected() {
   const { wallet, walletName, disconnectWallet } = usePlayer();
   const me = wallet!;
-  const [holdings, setHoldings] = useState<Holdings | undefined>();
-  const [error, setError] = useState<string | null>(null);
-  const [funding, setFunding] = useState(false);
+  const { holdings, error, load } = useHoldings(me.address);
   const [copied, setCopied] = useState(false);
-
-  const load = useCallback(async () => {
-    try { setHoldings(await readHoldings(me.address)); setError(null); } catch (e) { setError((e as Error).message); }
-  }, [me]);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => { if (!document.hidden) void load(); }, 10_000);
-    return () => clearInterval(timer);
-  }, [load]);
-
-  const fund = async () => {
-    setFunding(true);
-    try { await me.ready(); await load(); } catch (e) { setError((e as Error).message); } finally { setFunding(false); }
-  };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(me.address); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { setError('The browser did not allow copying.'); }
+    try { await navigator.clipboard.writeText(me.address); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* the address is on the page to select by hand */ }
   };
 
   return (
@@ -55,7 +41,7 @@ function Connected() {
           <p className="mt-6 text-quiet">Balance</p>
           <p className="mt-1 font-heading text-5xl font-extrabold tabular-nums sm:text-6xl" aria-live="polite">{holdings === undefined ? '…' : xlm(holdings?.xlm ?? '0')} <span className="text-2xl">XLM</span></p>
           <p className="mt-2 text-quiet">A pass costs {PASS_XLM} XLM. What your games earn comes back here as XLM.</p>
-          {holdings === null && <div className="mt-5 grid gap-3"><p>This account is new to Test Net. Fill it with free test XLM to start.</p><Button busy={funding} onClick={fund} className="justify-self-start">Get free test XLM</Button></div>}
+          {(holdings === null || (holdings && me.isPasskey)) && <div className="mt-5 grid max-w-sm gap-3">{holdings === null && <p className="font-semibold">This wallet is new and empty. Put XLM in it to start.</p>}<AddMoney account={me} holdings={holdings} onAdded={load} /></div>}
           {error && <div className="mt-5"><Note>{error}</Note></div>}
           <p className="mt-6 text-quiet">Address</p>
           <p className="mt-1 text-sm font-semibold [overflow-wrap:anywhere]">{me.address}</p>

@@ -43,22 +43,23 @@ Two small games are there to copy from: [Orbit Hop](docs/games/orbit-hop/index.h
 
 <img src="docs/media/split.svg" width="100%" alt="Twenty minutes over three games cost 2 dollars of a 5 dollar pass. Each game is paid for its minutes, VibeDock keeps 5 percent, and 3 dollars go back to the player" />
 
-1. **Connect and start a pass.** It holds 20 test XLM, worth $5, and opens every game. No wallet, no pass, no play.
+1. **Choose the wallet that pays, and start a pass.** It holds 20 test XLM, worth $5, and opens every game. No wallet, no pass, no play.
 2. **Play.** Every game costs 10 cents a minute, from the moment it opens, menus included. The meter is always on screen. It stops
    while you pause, switch tabs or touch nothing for a minute.
 3. **Finish.** One transaction pays every maker for your minutes, less our 5%, and sends the rest back to you.
 
 | The Games page | Before a game opens |
 | :---: | :---: |
-| <img src="docs/media/screens/games.jpg" width="385" alt="The Games page: one big game with its clip running, and the list below" /> | <img src="docs/media/screens/gate-2.jpg" width="385" alt="The card in front of a game: the price, what is free, what comes back, and a button to connect a wallet" /> |
+| <img src="docs/media/screens/games.jpg" width="385" alt="The Games page: one big game with its clip running, and the list below" /> | <img src="docs/media/screens/gate-3.jpg" width="385" alt="The card in front of a game: the balance in your wallet, what goes on the pass, what is free and what comes back" /> |
 | **The receipt** | **Choosing a wallet** |
-| <img src="docs/media/screens/receipt.jpg" width="385" alt="A receipt: time played, what it cost, what went back to the player, and who got the rest" /> | <img src="docs/media/screens/wallets-2.jpg" width="385" alt="The wallet dialog: a passkey first, then Varial, xBull and Albedo" /> |
+| <img src="docs/media/screens/receipt.jpg" width="385" alt="A receipt: time played, what it cost, what went back to the player, and who got the rest" /> | <img src="docs/media/screens/wallets-3.jpg" width="385" alt="The wallet dialog: make a new passkey wallet, or connect Varial, xBull or Albedo" /> |
 
 **One approval, then nothing in your way.** You approve one payment, for the pass. A key in the browser then signs your playtime, so no
 wallet window interrupts a game. That key can only spend the pass it was given.
 
-**No wallet? Your fingerprint is one.** Pick **Passkey**, touch the sensor, and in about ten seconds you own a Stellar account. Nothing to
-install, and no words to write down. If your password manager syncs passkeys, the same account opens on your other devices.
+**No wallet? Your fingerprint makes one.** Pick **Passkey wallet**, touch the sensor, and in about ten seconds you own a new Stellar
+wallet. Nothing to install, and no words to write down. It starts empty, and you fill it yourself: move XLM from a wallet you have, or
+take free test XLM from Stellar's test network. If your password manager syncs passkeys, the same wallet opens on your other devices.
 
 ## For makers: publish a game
 

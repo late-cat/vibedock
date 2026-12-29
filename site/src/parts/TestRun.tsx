@@ -45,7 +45,7 @@ export function TestRun({ url, owner, onNamed }: { url: string | null; owner?: s
       <p className="mt-2 text-sm text-quiet">Anybody can paste a link to your game. Only you can put a line inside it. That line carries your address, so the money can only come to you.</p>
       <ol className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5">
         <Step n={1} title="Copy your line">
-          {wallet ? <p className="mt-1 text-sm text-quiet">It carries the address of your {walletName === PASSKEY ? 'passkey account' : `${walletName} wallet`}, <b className="text-ink">{short(wallet.address)}</b>.</p> : (
+          {wallet ? <p className="mt-1 text-sm text-quiet">It carries the address of your {walletName === PASSKEY ? 'passkey wallet' : `${walletName} wallet`}, <b className="text-ink">{short(wallet.address)}</b>.</p> : (
             <div className="mt-2 rounded-2xl border-2 border-ink bg-amber p-3 text-sm">
               <p><b>Connect your wallet first.</b> The line carries its address, so that what your game earns goes there.</p>
               <Button type="button" look="plain" className="mt-3 h-11! px-5!" onClick={() => chooseWallet(true)}>Connect wallet</Button>
