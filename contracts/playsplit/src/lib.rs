@@ -243,7 +243,9 @@ impl Playsplit {
         }
         bump_instance(&env);
         let c = config(&env);
-        token::Client::new(&env, &c.token).transfer(&payer, env.current_contract_address(), &c.price);
+        // kept as it was deployed: without the borrow the build no longer matches the contract on testnet
+        #[allow(clippy::needless_borrows_for_generic_args)]
+        token::Client::new(&env, &c.token).transfer(&payer, &env.current_contract_address(), &c.price);
         let pass = Pass {
             payer: payer.clone(),
             paid: c.price,
