@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Creator } from './pages/Creator';
+import { Maker } from './pages/Maker';
 import { Home } from './pages/Home';
 import { Play } from './pages/Play';
 import { Edit, Publish } from './pages/Publish';
+import { Numbers } from './pages/Numbers';
+import { Remix } from './pages/Remix';
 import { Wallet as WalletIcon } from 'lucide-react';
 import { Wallet } from './pages/Wallet';
 import { contractUrl, deployment, readHoldings } from './chain';
@@ -29,7 +32,7 @@ const Header = ({ path }: { path: string }) => (
   <header className="sticky top-3 z-20 mx-auto mt-3 w-[min(94vw,72rem)]">
     <nav className="pop flex h-16 items-center gap-1 rounded-full border-2 border-ink bg-white pl-4 pr-3 sm:gap-2" aria-label="Main">
       <a href="#/" className="mr-auto flex items-center gap-2 font-heading text-xl font-extrabold"><Logo /></a>
-      {[['#/creator', 'Earnings', '/creator'], ['#/publish', 'Publish', '/publish']].map(([href, label, at]) => (
+      {[['#/creator', 'Dashboard', '/creator'], ['#/publish', 'Publish', '/publish']].map(([href, label, at]) => (
         <a key={href} href={href} aria-current={path === at ? 'page' : undefined} className="rounded-full px-2 py-2 text-sm font-semibold hover:bg-amber aria-[current]:bg-ink aria-[current]:text-white sm:px-4 sm:text-base">{label}{at === '/publish' && <span className="max-sm:sr-only"> a game</span>}</a>
       ))}
       <WalletButton here={path === '/wallet'} />
@@ -61,8 +64,9 @@ function WalletButton({ here }: { here: boolean }) {
 const Footer = () => (
   <footer className="mt-24 border-t-2 border-ink bg-white">
     <div className="mx-auto flex w-[min(92vw,70rem)] flex-wrap gap-x-8 gap-y-3 py-10 text-sm text-quiet">
-      <p className="mr-auto max-w-md">Playsplit runs on Stellar testnet. The dollars here are test dollars with no real value.</p>
+      <p className="mr-auto max-w-md">Playsplit runs on Stellar testnet. The XLM and the dollars here are test money with no real value.</p>
       <Out href={contractUrl(deployment.app)}>Contract</Out>
+      <a href="#/numbers" className="inline-block py-2.5 font-semibold text-violet-deep underline decoration-2 underline-offset-2">Open numbers</a>
       <Out href="https://github.com/late-cat/playsplit">Source</Out>
       <a href="/agent.md" className="inline-block py-2.5 font-semibold text-violet-deep underline decoration-2 underline-offset-2">Publishing guide</a>
     </div>
@@ -74,13 +78,15 @@ export function App() {
   const { choosingWallet } = usePlayer();
   const play = path.match(/^\/play\/(\d+)$/);
   const edit = path.match(/^\/edit\/(\d+)$/);
+  const remix = path.match(/^\/remix\/(\d+)$/);
+  const maker = path.match(/^\/maker\/([GC][A-Z2-7]{55})$/);
   if (play) return <Play key={play[1]} id={Number(play[1])} />;
   return (
     <>
       <Header path={path} />
       {choosingWallet && <WalletDialog />}
       <main className="mx-auto min-h-[70vh] w-[min(92vw,70rem)]">
-        {path === '/creator' ? <Creator /> : path === '/wallet' ? <Wallet /> : edit ? <Edit key={edit[1]} id={Number(edit[1])} /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : <Home />}
+        {maker ? <Maker key={maker[1]} address={maker[1]} /> : remix ? <Remix key={remix[1]} id={Number(remix[1])} /> : path === '/numbers' ? <Numbers /> : path === '/creator' ? <Creator /> : path === '/wallet' ? <Wallet /> : edit ? <Edit key={edit[1]} id={Number(edit[1])} /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : <Home />}
       </main>
       <Footer />
     </>

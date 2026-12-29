@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Game } from '../chain';
 import { coverUrl, tone } from '../format';
+import { usePlayer } from '../player';
 import { Clip, stillsOnly } from './Clip';
 
 export const Cover = ({ game, className = '', eager, children }: { game: Pick<Game, 'title' | 'cover'> & { id: number }; className?: string; eager?: boolean; children?: ReactNode }) => {
@@ -15,6 +16,8 @@ export const Cover = ({ game, className = '', eager, children }: { game: Pick<Ga
 };
 
 export const GameCard = ({ game }: { game: Game }) => {
+  const { games } = usePlayer();
+  const parent = games?.find(g => g.id === game.parent?.game);
   const [over, setOver] = useState(false);
   const on = () => setOver(!stillsOnly()), off = () => setOver(false);
   return (
@@ -24,8 +27,8 @@ export const GameCard = ({ game }: { game: Game }) => {
       <h3 className="text-2xl [overflow-wrap:anywhere]">{game.title}</h3>
       <p className="mt-2 text-quiet [overflow-wrap:anywhere]">{game.about}</p>
       <p className="mt-auto flex items-center pt-4 text-sm text-quiet">
-        {game.splits.length > 1 ? `Pays a team of ${game.splits.length}` : 'Pays its maker'}
-        <span className="ml-auto rounded-full border-2 border-ink px-4 py-1 font-heading font-bold text-ink transition-colors group-hover:bg-amber">Play</span>
+        {parent ? `Remix of ${parent.title}, pays it ${game.parent!.bps / 100}%` : game.royaltyBps ? `Open to remixes at ${game.royaltyBps / 100}%` : game.splits.length > 1 ? `Pays a team of ${game.splits.length}` : 'Pays its maker'}
+        <span className="ml-auto shrink-0 rounded-full border-2 border-ink px-4 py-1 font-heading font-bold text-ink transition-colors group-hover:bg-amber">Play</span>
       </p>
     </div>
   </a>

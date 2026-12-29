@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
-import { readPayouts, txUrl, type Payout } from '../chain';
-import { ago, dollars, duration, short, tone } from '../format';
+import { PASS_DOLLARS, PASS_XLM, readPayouts, type Payout } from '../chain';
+import { tone } from '../format';
 import { AgentPrompt } from '../parts/AgentPrompt';
-import { GameCard } from '../parts/GameCard';
+import { Lineage } from '../parts/Lineage';
+import { PayoutList } from '../parts/PayoutList';
+import { GameShelf } from '../parts/GameShelf';
 import { SplitBar } from '../parts/SplitBar';
 import { Stage } from '../parts/Stage';
-import { Card, LinkButton, Note, Out } from '../parts/ui';
+import { Card, LinkButton, Note } from '../parts/ui';
 import { usePlayer } from '../player';
 import { splitPass } from '../split';
 
 const STEPS = [
-  ['Get a pass', 'It holds $5. Here it is free, in test dollars, and there is no wallet to install.'],
+  ['Get a pass', `It holds $${PASS_DOLLARS} and costs ${PASS_XLM} XLM. This is Stellar’s test network, so the XLM is free and there is no wallet to install.`],
   ['Play anything', 'The clock runs only while you are really playing. Menus, pauses and idle tabs do not count.'],
-  ['Settle up', 'Your $5 is split between the games you played, by time. Each maker can take their share out right away.'],
+  ['Settle up', 'Your $5 is split between the games you played, by time. Each maker can take their share out as XLM right away.'],
 ];
 
 const QUESTIONS = [
@@ -20,14 +22,17 @@ const QUESTIONS = [
   ['Who measures the playtime?', 'This site does, with the player’s browser signing each session. The contract refuses more time than has really passed. It cannot prove that a person was at the keyboard, and lying about it only moves the liar’s own money.'],
   ['What if a player never settles?', 'After 30 days anyone can settle the pass, so saved playtime still gets paid. A pass with no saved playtime goes back to whoever paid for it.'],
   ['Can somebody else list my game?', 'Anyone can list a link, but your game can name you as its owner through the kit. This site then stops counting playtime for every other listing of it.'],
+  ['What if a copy hides where it came from?', 'Whoever copies a game can also delete the line that names its maker. No website can prevent that. But listing it as a remix is one click, keeps most of the money, and puts both games on each other’s page.'],
   ['What can a listed game do to me?', 'It runs in a closed frame. It cannot reach your wallet or this page, send you to another address, or use your camera or microphone.'],
   ['What does it cost a maker?', 'Listing is free and needs no approval. Playsplit keeps 5% of each settled pass.'],
 ];
 
 export function Home() {
-  const { games, gamesError, pass, plays } = usePlayer();
+  const { games, gamesError, pass, plays, reloadGames } = usePlayer();
+  useEffect(() => { void reloadGames(); }, [reloadGames]);
   const shown = games?.filter(g => g.open && !g.hidden);
   const first = shown?.[0]?.id ?? 1;
+  const remix = shown?.find(g => g.parent);
   return (
     <>
       <section className="pb-24 pt-10 lg:pt-14">
@@ -35,7 +40,7 @@ export function Home() {
         <p className="mx-auto mt-6 max-w-2xl text-center text-lg text-quiet text-balance">List it with one link. Players open every game with one $5 pass, and it is split between the ones they actually play.</p>
         <div className="mb-10 mt-7 flex flex-wrap justify-center gap-4">
           <LinkButton href="#/publish" arrow>Publish your game</LinkButton>
-          <LinkButton href={`#/play/${first}`} look="plain">{pass ? 'Keep playing' : 'Play with a free pass'}</LinkButton>
+          <LinkButton href={`#/play/${first}`} look="plain">{pass ? 'Keep playing' : 'Play on test money'}</LinkButton>
         </div>
         <Stage games={shown ?? null} />
         {pass && plays.size > 0 && (
@@ -46,9 +51,20 @@ export function Home() {
       <section aria-labelledby="games">
         <h2 id="games" className="text-4xl">Games</h2>
         {gamesError && <div className="mt-6"><Note>{gamesError}</Note></div>}
-        <div className="mt-8 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">{shown?.map(g => <GameCard key={g.id} game={g} />)}</div>
+        {shown && <GameShelf games={shown} />}
         {!shown && !gamesError && <p className="mt-6 text-quiet">Reading the list from Stellar…</p>}
       </section>
+
+      {remix && (
+        <section aria-labelledby="remix" className="mt-24 grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-2">
+          <div>
+            <h2 id="remix" className="text-4xl">Copies earn nothing. Remixes pay everyone.</h2>
+            <p className="mt-5 text-lg text-quiet">Any AI can copy a web game in a minute. Here the game itself names who made it, so a copy listed as new earns nothing. Publish it as a remix and it earns, and the contract sends the original its share of every pass, for good.</p>
+            <LinkButton href={`#/remix/${remix.parent!.game}`} look="plain" className="mt-7">Remix a game</LinkButton>
+          </div>
+          <div><Lineage game={remix} games={games!} /><p className="mt-3 text-sm text-quiet">Two real games on this site, if one player spends a whole $5 pass on the remix.</p></div>
+        </section>
+      )}
 
       <section aria-labelledby="how" className="mt-24">
         <h2 id="how" className="text-4xl">How the money moves</h2>
@@ -86,7 +102,6 @@ export function Home() {
 }
 
 function Payouts() {
-  const { games } = usePlayer();
   const [rows, setRows] = useState<Payout[] | null>(null);
   useEffect(() => {
     // the contract's own events, read again every few seconds, so a pass settled anywhere shows up here
@@ -100,19 +115,8 @@ function Payouts() {
     <section aria-labelledby="payouts" className="mt-24">
       <h2 id="payouts" className="text-4xl">Latest payouts</h2>
       <p className="mt-3 text-quiet">Read live from the contract on Stellar testnet.</p>
-      <Card className="mt-8 overflow-hidden">
-        <ul className="divide-y-2 divide-line">
-          {rows.slice(0, 6).map((r, i) => (
-            <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4">
-              <span className="size-4 rounded-full border-2 border-ink" style={{ background: tone(r.game) }} />
-              <span className="font-semibold">{games?.find(g => g.id === r.game)?.title ?? `Game ${r.game}`}</span>
-              <span className="text-sm text-quiet">{duration(r.seconds)} by {short(r.player)}, {ago(r.at)}</span>
-              <span className="ml-auto font-heading text-lg font-bold tabular-nums">{dollars(r.amount)}</span>
-              <Out href={txUrl(r.tx)}>Proof</Out>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <PayoutList rows={rows.slice(0, 6)} />
+      <p className="mt-4"><a href="#/numbers" className="inline-block py-2.5 font-semibold text-violet-deep underline decoration-2 underline-offset-2">All the numbers</a></p>
     </section>
   );
 }
