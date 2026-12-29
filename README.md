@@ -8,11 +8,11 @@ A home for web games where one player pass pays the games they actually play, sp
 
 [![Checks](https://github.com/late-cat/vibedock/actions/workflows/checks.yml/badge.svg)](https://github.com/late-cat/vibedock/actions/workflows/checks.yml)
 
-### [▶ Open the live site](https://playsplit-beige.vercel.app)
+### [▶ Open the live site](https://vibedock-games.vercel.app)
 
 No wallet and no sign-up needed. Runs on Stellar **testnet**, with test money that has no value.
 
-<a href="https://playsplit-beige.vercel.app"><img src="docs/media/home.jpg" width="880" alt="The VibeDock home page: Your AI built the game. Now it can get paid." /></a>
+<a href="https://vibedock-games.vercel.app"><img src="docs/media/home.jpg" width="880" alt="The VibeDock home page: Your AI built the game. Now it can get paid." /></a>
 
 </div>
 
@@ -61,11 +61,11 @@ purchases counted in its own coins. We looked for all of these together and did 
 
 | Skywake | Jungle Sniper | Emberwing |
 | :---: | :---: | :---: |
-| [<img src="docs/media/skywake.gif" width="248" alt="Riding an electric hydrofoil past jumping dolphins" />](https://playsplit-beige.vercel.app/#/play/1) | [<img src="docs/media/jungle-sniper.gif" width="248" alt="Hunting in the jungle with a sniper rifle" />](https://playsplit-beige.vercel.app/#/play/2) | [<img src="docs/media/emberwing.gif" width="248" alt="Flying a dragon that burns a fortress city" />](https://playsplit-beige.vercel.app/#/play/3) |
+| [<img src="docs/media/skywake.gif" width="248" alt="Riding an electric hydrofoil past jumping dolphins" />](https://vibedock-games.vercel.app/#/play/1) | [<img src="docs/media/jungle-sniper.gif" width="248" alt="Hunting in the jungle with a sniper rifle" />](https://vibedock-games.vercel.app/#/play/2) | [<img src="docs/media/emberwing.gif" width="248" alt="Flying a dragon that burns a fortress city" />](https://vibedock-games.vercel.app/#/play/3) |
 | Ride an electric hydrofoil | One shot, read the wind | Burn cities from dragonback |
 
-And two small ones that show remixing: [Orbit Hop](https://playsplit-beige.vercel.app/#/play/4), one open file, and
-[Night Shift](https://playsplit-beige.vercel.app/#/play/5), its remix. [Make your own](https://playsplit-beige.vercel.app/#/remix/4).
+And two small ones that show remixing: [Orbit Hop](https://vibedock-games.vercel.app/#/play/4), one open file, and
+[Night Shift](https://vibedock-games.vercel.app/#/play/5), its remix. [Make your own](https://vibedock-games.vercel.app/#/remix/4).
 
 ## How it works
 
@@ -168,7 +168,7 @@ scripts/          deploy the contracts, list the launch games
 - **One approval does everything.** The till takes the XLM, opens the player's test dollar line, issues the dollars and opens the pass
   in one transaction. Cashing out is one as well. The till issues dollars only for XLM it holds, so every one can be paid out.
 - **One transaction, two signers.** The wallet approves the payment and the browser key accepts the pass, together.
-- **Contract events are the database.** The dashboard, the [open numbers](https://playsplit-beige.vercel.app/#/numbers) and the CSV are read from them.
+- **Contract events are the database.** The dashboard, the [open numbers](https://vibedock-games.vercel.app/#/numbers) and the CSV are read from them.
 - **Listings are read straight from the ledger**, 200 games in one request, with no server in between.
 
 To deploy your own: `scripts/deploy.sh`, then `scripts/seed.sh`, then `site/scripts/bindings.sh`.
