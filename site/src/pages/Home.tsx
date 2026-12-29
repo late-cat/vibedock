@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { PASS_DOLLARS, PASS_XLM, readPayouts, type Payout } from '../chain';
 import { tone } from '../format';
 import { AgentPrompt } from '../parts/AgentPrompt';
+import { HeroArt } from '../parts/HeroArt';
 import { Lineage } from '../parts/Lineage';
 import { PayoutList } from '../parts/PayoutList';
 import { GameShelf } from '../parts/GameShelf';
@@ -35,14 +36,15 @@ export function Home() {
   const remix = shown?.find(g => g.parent);
   return (
     <>
-      <section className="pb-24 pt-10 lg:pt-14">
+      <section className="relative pb-24 pt-10 lg:pt-14">
+        <HeroArt />
         <h1 className="mx-auto max-w-5xl text-center text-[clamp(2.7rem,7.4vw,5.6rem)]">Your AI built the game. <br className="max-sm:hidden" />Now it can <span className="split-mark">get paid.</span></h1>
         <p className="mx-auto mt-6 max-w-2xl text-center text-lg text-quiet text-balance">List it with one link. Players open every game with one $5 pass, and it is split between the ones they actually play.</p>
         <div className="mb-10 mt-7 flex flex-wrap justify-center gap-4">
           <LinkButton href="#/publish" arrow>Publish your game</LinkButton>
           <LinkButton href={`#/play/${first}`} look="plain">{pass ? 'Keep playing' : 'Play on test money'}</LinkButton>
         </div>
-        <Stage games={shown ?? null} />
+        <div className="relative"><Stage games={shown ?? null} /></div>
         {pass && plays.size > 0 && (
           <Card className="mx-auto mt-10 max-w-2xl p-6"><p className="mb-3 font-heading font-bold">Your pass right now</p><SplitBar games={games} shares={splitPass(pass.paid, pass.feeBps, plays).shares} /></Card>
         )}
