@@ -1,9 +1,9 @@
 import { ArrowLeft, BadgeCheck, ChevronDown, ChevronUp, Loader2, Maximize } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PASS_XLM } from '../chain';
 import { claimOf, useKit, type Claim } from '../kit';
 import { ancestors } from '../lineage';
 import { GameFrame } from '../parts/GameFrame';
+import { PassGate, type Gate } from '../parts/PassGate';
 import { ReceiptDialog } from '../parts/ReceiptDialog';
 import { SplitBar } from '../parts/SplitBar';
 import { Button, LinkButton } from '../parts/ui';
@@ -43,8 +43,9 @@ export function Play({ id }: { id: number }) {
   const played = [...plays.values()].reduce((n, x) => n + x, 0);
   const counting = !!report?.playing && proven && !!pass && !!game?.open && busy !== 'settling' && played < lengthOf(pass);
 
-  // no money moves for a game that has not shown whose it is
-  useEffect(() => { if (proven && game?.open) void openPass(); }, [proven, game?.open, openPass]);
+  // the player says yes first, and even then no money moves for a game that has not shown whose it is
+  const [agreed, setAgreed] = useState(false);
+  useEffect(() => { if (agreed && proven && game?.open) { setAgreed(false); void openPass(); } }, [agreed, proven, game?.open, openPass]);
   useEffect(() => {
     if (!counting) return;
     let last = performance.now();
@@ -56,6 +57,8 @@ export function Play({ id }: { id: number }) {
     }, 1000);
     return () => clearInterval(timer);
   }, [counting, id, addPlay]);
+  // the keyboard belongs to the game as soon as the pass is open
+  useEffect(() => { if (pass) frame.current?.focus(); }, [!!pass]);
   // once the game is really being played the bar leaves by itself; after that it is the player's choice
   useEffect(() => {
     if (!counting || barChosen.current) return;
@@ -72,14 +75,16 @@ export function Play({ id }: { id: number }) {
       <main className="grid min-h-dvh place-content-center gap-6 p-6 text-center">
         <h1 className="text-4xl">{gamesError ? 'Stellar did not answer' : 'This game cannot be opened'}</h1>
         <p className="text-quiet">{gamesError ?? 'It may not exist, or its link is not a secure one.'}</p>
-        <LinkButton href="#/" look="plain" className="justify-self-center">All games</LinkButton>
+        <LinkButton href="#/games" look="plain" className="justify-self-center">All games</LinkButton>
       </main>
     );
   }
 
   const { shares, used, refund } = pass ? splitPass(pass, plays) : { shares: [], used: 0n, refund: 0n };
   const usedUp = !!pass && refund === 0n;
-  const status = !game ? 'Loading' : !game.open ? 'Not earning' : refused ? 'Not charged' : !proven ? 'Loading the game' : receipt ? 'Finished' : !pass ? (busy === 'opening' || !error ? (walletName ? `Approve ${PASS_XLM} XLM in ${walletName}` : `Putting ${PASS_XLM} test XLM on your pass`) : 'No pass') : usedUp ? 'Pass used up' : busy === 'settling' ? 'Finishing' : counting ? 'Playing' : 'Paused, not charging';
+  const status = !game ? 'Loading' : receipt ? 'Finished' : !game.open || refused ? 'Not charged' : busy === 'opening' ? 'Starting your pass' : busy === 'settling' ? 'Finishing' : !pass ? 'No pass yet' : usedUp ? 'Pass used up' : counting ? 'Playing' : spoken ? 'Paused, not charging' : 'Loading, not charging';
+  const gate: Gate | null = !game || receipt ? null : !game.open ? 'closed' : refused ? (claim === 'taken' ? 'taken' : 'unproven') : busy === 'settling' ? 'finishing' : usedUp ? 'used-up'
+    : pass ? null : busy === 'opening' ? 'opening' : agreed ? 'waiting' : 'start';
   const light = <span className={`size-3 shrink-0 rounded-full ${counting ? 'animate-pulse' : ''}`} style={{ background: counting ? 'var(--color-mint)' : '#94a3b8' }} />;
   const meter = <span className="tabular-nums"><b className={counting ? 'text-mint' : undefined}>{fine(used)}</b> used, {fine(refund)} left</span>;
   const finish = async () => {
@@ -96,7 +101,7 @@ export function Play({ id }: { id: number }) {
         </button>
       )}
       <header hidden={!bar} className="relative flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4 border-b border-white/15 px-4 py-2.5">
-        <a href="#/" className="flex items-center gap-2 rounded-full py-1 pr-2 font-semibold hover:text-amber"><ArrowLeft size={20} aria-hidden />Games</a>
+        <a href="#/games" className="flex items-center gap-2 rounded-full py-1 pr-2 font-semibold hover:text-amber"><ArrowLeft size={20} aria-hidden />Games</a>
         <h1 className="flex max-w-[40vw] items-center gap-1.5 truncate text-lg max-sm:sr-only">{game?.title}{claim === 'verified' && <BadgeCheck size={18} className="shrink-0 text-mint" aria-label="Verified maker" />}</h1>
         {!!line.length && <a href={`#/remix/${line[0].id}`} className="rounded-full border border-white/30 px-3 py-0.5 text-sm hover:text-amber max-lg:hidden">Remix of {line[0].title}</a>}
         <p className="flex items-center gap-2 text-sm text-slate-300" role="status">
@@ -111,19 +116,22 @@ export function Play({ id }: { id: number }) {
             <h2 className="mb-4 text-xl">If you finish now</h2>
             {shares.length ? <SplitBar shares={shares} games={games} /> : <p className="text-quiet">Nothing played yet, so everything goes back to you.</p>}
             <p className="mt-4 flex border-t-2 border-dashed border-line pt-3 font-semibold">Back to you<span className="ml-auto tabular-nums">{fine(refund)}</span></p>
-            <p className="mt-2 text-sm text-quiet">{dollars(pass.perMinute)} a minute in every game, only while you play.</p>
+            <p className="mt-2 text-sm text-quiet">{dollars(pass.perMinute)} a minute in every game. Pauses are free.</p>
           </div>
         )}
       </header>
-      {usedUp && !receipt && <div role="alert" className="flex flex-wrap items-center gap-4 bg-amber px-4 py-2 text-sm font-semibold text-ink">Your pass is used up, so you are not charged any more. Finish it, and the next game starts a new one.<button className="ml-auto underline" disabled={!!busy} onClick={finish}>Finish</button></div>}
       {error && (
         <div role="alert" className={`${bar ? '' : 'absolute inset-x-0 top-0 z-30 '}flex items-center gap-4 bg-[#fecdd3] px-4 py-2 text-sm font-semibold text-ink`}>{error}
-          <button className="ml-auto underline" onClick={() => { clearError(); if (!pass) void openPass(); }}>{pass ? 'Dismiss' : 'Try again'}</button>
+          <button className="ml-auto underline" onClick={clearError}>Dismiss</button>
         </div>
       )}
-      {refused && <div role="alert" className="bg-amber px-4 py-2 text-sm font-semibold text-ink">{claim === 'taken' ? 'This game names somebody else as its owner, so whoever listed it cannot earn from it.' : 'This game does not say who made it, so whoever listed it cannot earn from it.'} You are not charged.</div>}
-      {url && <GameFrame ref={frame} url={url} title={game!.title} className="w-full grow" />}
-      {receipt && <ReceiptDialog receipt={receipt} games={games} onClose={() => { setReceipt(null); location.hash = '#/'; }} />}
+      {url && (
+        <div className="relative flex min-h-0 grow">
+          <div className="flex grow" inert={!!gate}><GameFrame ref={frame} url={url} title={game!.title} className="w-full grow" /></div>
+          {gate && <PassGate gate={gate} title={game!.title} cover={game!.cover} walletName={walletName} onStart={() => { clearError(); setAgreed(true); }} onFinish={finish} />}
+        </div>
+      )}
+      {receipt && <ReceiptDialog receipt={receipt} games={games} onClose={() => { setReceipt(null); location.hash = '#/games'; }} />}
     </div>
   );
 }

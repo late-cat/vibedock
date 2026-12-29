@@ -3,9 +3,11 @@ import { Address, Asset, BASE_FEE, Horizon, Keypair, Networks, Operation, StrKey
 import { walletError, WalletError, type Wallet } from './wallets';
 import { basicNodeSigner } from '@stellar/stellar-sdk/contract';
 import { Api, Server } from '@stellar/stellar-sdk/rpc';
-import { scValToNative, xdr } from '@stellar/stellar-sdk';
+import { nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { Client as App, type Game as ChainGame, type Listing as ChainListing, type Parent, type Pass as ChainPass, type Split } from './contracts/app';
+import { Client as Covers } from './contracts/covers';
 import { Client as Till } from './contracts/till';
+import { pictureName, pictureRef } from './cover';
 import type { Terms } from './split';
 import deployment from './deployment.json';
 
@@ -14,7 +16,7 @@ export type { Parent, Split };
 export type Listing = Omit<ChainListing, 'royalty_bps'> & { royaltyBps: number };
 /** `parent` is the game this one is a remix of, and the part of its earnings that goes there. */
 export type Game = Listing & { id: number; owner: string; open: boolean; hidden: boolean; parent: Parent | null };
-export type Pass = Terms & { openedAt: number; seconds: number; plays: Map<number, number> };
+export type Pass = Terms & { payer: string; openedAt: number; seconds: number; plays: Map<number, number> };
 /** Money that reached a game: from a player's pass, or, when `from` is set, as a royalty out of a remix's part of one. */
 export type Payout = { game: number; from?: number; player: string; seconds: number; amount: bigint; tx: string; at: string };
 
@@ -51,7 +53,7 @@ const APP_ERRORS: Record<number, string> = {
   7: 'You have no open pass.',
   8: 'There is no playtime to save.',
   9: 'That is more playtime than has really passed since the pass was opened.',
-  10: 'A pass can hold 8 games. Settle this one to play more.',
+  10: 'A pass can hold 8 games. Finish this one to play more.',
   11: 'There is nothing to withdraw yet.',
   12: 'The royalty can be at most 50%.',
   13: 'The original is not open to remixes.',
@@ -107,6 +109,17 @@ export async function listGames(): Promise<Game[]> {
   }).sort((a, b) => a.id - b.id);
 }
 
+/** A cover picture kept on the ledger. Null when it is not there. */
+export async function readPicture(cover: string): Promise<Blob | null> {
+  const name = pictureName(cover);
+  if (!name) return null;
+  const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    contract: Address.fromString(deployment.covers).toScAddress(), key: nativeToScVal(name, { type: 'bytes' }), durability: xdr.ContractDataDurability.persistent,
+  }));
+  const [entry] = (await patiently(() => rpc.getLedgerEntries(key))).entries;
+  return entry?.val.type === 'contractData' ? new Blob([new Uint8Array(scValToNative(entry.val.contractData.val) as Uint8Array)], { type: 'image/jpeg' }) : null;
+}
+
 type StoredGame = Omit<ChainGame, 'origin'> & { origin: ['Original'] | ['RemixOf', Parent] };
 
 const fromChain = (id: number, { listing: { royalty_bps, ...listing }, origin, owner, open, hidden }: StoredGame): Game =>
@@ -119,7 +132,7 @@ export async function readPass(player: string): Promise<Pass | null> {
   const p = (await patiently(() => readApp.pass({ player }))).result as ChainPass | undefined;
   if (!p) return null;
   return {
-    paid: p.paid, perMinute: p.per_minute, feeBps: p.fee_bps, openedAt: Number(p.opened_at), seconds: Number(p.seconds),
+    payer: p.payer, paid: p.paid, perMinute: p.per_minute, feeBps: p.fee_bps, openedAt: Number(p.opened_at), seconds: Number(p.seconds),
     plays: new Map([...p.plays].map(([game, s]) => [Number(game), Number(s)])),
   };
 }
@@ -219,12 +232,14 @@ type Signer = { signTransaction(xdr: string): Promise<{ signedTxXdr: string; sig
 /** Somebody using the site: a testnet key kept in this browser, or a wallet they connected. */
 export class Account {
   private app: App;
+  private covers: Covers;
   private till: Till;
 
   private constructor(readonly address: string, private signer: Signer, private key?: Keypair) {
     const options = { ...reader, publicKey: address, ...signer };
     this.app = new App({ ...options, contractId: deployment.app });
     this.till = new Till({ ...options, contractId: deployment.till });
+    this.covers = new Covers({ ...options, contractId: deployment.covers });
   }
 
   private static fromKey = (key: Keypair) => new Account(key.publicKey(), basicNodeSigner(key, networkPassphrase) as Signer, key);
@@ -284,6 +299,16 @@ export class Account {
         await wait(Math.random() * 2_000 * tries);
       }
     }
+  }
+
+  /** Keep a cover picture on the ledger, and get the text a listing names it by. This account pays the network for the space. */
+  async putPicture(picture: Uint8Array<ArrayBuffer>): Promise<string> {
+    const cover = pictureRef(new Uint8Array(await crypto.subtle.digest('SHA-256', picture)));
+    // somebody who publishes again after a refusal has it there already
+    if (await readPicture(cover)) return cover;
+    await this.ready();
+    await send(() => this.covers.put({ picture: picture as Buffer }));
+    return cover;
   }
 
   /** Change a listing this account owns. The new shares also apply to passes that are not settled yet. */

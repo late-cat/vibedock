@@ -38,7 +38,7 @@ export function Logo() {
       <path className="logo-slice" d="M25 14.8 33 19.5V28.5L25 33.2Z" fill="#F472B6" />
       <path className="logo-slice" d="M33 19.5 41 24 33 28.5Z" fill="#FBBF24" />
     </svg>
-    <span className="max-[26rem]:sr-only">Vibe<span className={intro ? 'word-split' : undefined}>Dock{intro && <><i className="word-half" data-text="Dock" aria-hidden /><i className="word-half" data-text="Dock" aria-hidden /><b className="word-cut" aria-hidden /></>}</span></span>
+    <span className="max-[34rem]:sr-only">Vibe<span className={intro ? 'word-split' : undefined}>Dock{intro && <><i className="word-half" data-text="Dock" aria-hidden /><i className="word-half" data-text="Dock" aria-hidden /><b className="word-cut" aria-hidden /></>}</span></span>
     </>
   );
 }

@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Account, listGames, readPass, type Game, type Pass } from './chain';
+import { Account, explain, listGames, readPass, type Game, type Pass } from './chain';
 import { signIn, walletById, walletError, type WalletId } from './wallets';
 import { lengthOf, splitPass, type Share } from './split';
 
 const KEY = 'vibedock.key';
 const WALLET = 'vibedock.wallet';
 const PENDING = 'vibedock.pending';
+/** Written when a pass ends, so that other tabs look again. */
+const PASS_CHANGED = 'vibedock.pass-changed';
 /** Ledger time runs a few seconds behind the clock; the contract refuses playtime that is ahead of it. */
 const LEDGER_LAG = 8;
 
@@ -23,6 +25,8 @@ type PlayerState = {
   choosingWallet: boolean; chooseWallet(open: boolean): void;
   /** Whoever pays for passes, owns games and earns: the wallet if connected, else the browser key. */
   owner: Account | null; useOwner(): Account;
+  /** The key kept in this browser, made when it is first needed. */
+  useAccount(): Account;
   pass: Pass | null; busy: Busy; error: string | null; clearError(): void;
   plays: Map<number, number>;
   openPass(): Promise<void>; addPlay(game: number, seconds: number): void;
@@ -50,7 +54,8 @@ function savedWallet(): Account | null {
 function savedPending(): Map<number, number> {
   try { return new Map(JSON.parse(store.get(PENDING) ?? '[]')); } catch { return new Map(); }
 }
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+// an error with a cause was already put in words where it happened
+const message = (e: unknown) => (e instanceof Error && e.cause ? e.message : explain(e));
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [games, setGames] = useState<Game[] | null>(null);
@@ -85,6 +90,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     readPass(account.address).then(p => { if (live) { putPass(p); if (!p) putPending(new Map()); } }, () => {});
     return () => { live = false; };
   }, [account, putPass, putPending]);
+
+  // a pass that was finished in another tab must not keep a game open in this one
+  useEffect(() => {
+    const on = (e: StorageEvent) => {
+      if (e.key !== PASS_CHANGED || !now.current.account) return;
+      readPass(now.current.account.address).then(p => { putPass(p); if (!p) putPending(new Map()); }, () => {});
+    };
+    addEventListener('storage', on);
+    return () => removeEventListener('storage', on);
+  }, [putPass, putPending]);
 
   const useAccount = useCallback(() => {
     if (!now.current.account) putAccount(Account.create());
@@ -167,7 +182,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const { account: me, pass: p } = now.current;
     if (!me || !p) throw new Error('You have no open pass.');
     const tx = await me.settle();
-    putPass(null); putPending(new Map());
+    putPass(null); putPending(new Map()); store.set(PASS_CHANGED, tx);
     return { ...splitPass(p, p.plays), paid: p.paid, tx };
   }), [run, saveNow, putPass, putPending]);
 
@@ -178,7 +193,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [pass, pending]);
 
   const value: PlayerState = {
-    games, gamesError, reloadGames, account, wallet, walletName, connectWallet, disconnectWallet, choosingWallet, chooseWallet, owner: wallet ?? account, useOwner, pass, busy, error, plays, openPass, addPlay, save, settle,
+    games, gamesError, reloadGames, account, wallet, walletName, connectWallet, disconnectWallet, choosingWallet, chooseWallet, owner: wallet ?? account, useOwner, useAccount, pass, busy, error, plays, openPass, addPlay, save, settle,
     clearError: () => setError(null),
     importSecret: secret => putAccount(Account.fromSecret(secret.trim())),
   };

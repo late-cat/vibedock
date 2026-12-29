@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Creator } from './pages/Creator';
 import { Maker } from './pages/Maker';
+import { Games } from './pages/Games';
 import { Home } from './pages/Home';
 import { Play } from './pages/Play';
 import { Find } from './pages/Find';
 import { Player } from './pages/Player';
 import { Edit, Publish } from './pages/Publish';
+import { NotFound } from './pages/NotFound';
 import { Numbers } from './pages/Numbers';
 import { Remix } from './pages/Remix';
 import { Wallet as WalletIcon } from 'lucide-react';
@@ -37,10 +39,10 @@ function Header({ path }: { path: string }) {
   const makes = !!owner && !!games?.some(g => g.owner === owner.address || shareOf(g, owner.address) > 0);
   return (
   <header className="sticky top-3 z-20 mx-auto mt-3 w-[min(94vw,72rem)]">
-    <nav className="pop flex h-16 items-center gap-1 rounded-full border-2 border-ink bg-white pl-4 pr-3 sm:gap-2" aria-label="Main">
+    <nav className="pop flex h-16 items-center gap-1 rounded-full border-2 border-ink bg-white pl-4 pr-3 max-[22rem]:gap-0 max-[22rem]:pl-2 max-[22rem]:pr-1.5 md:gap-2" aria-label="Main">
       <a href="#/" className="mr-auto flex items-center gap-2 font-heading text-xl font-extrabold"><Logo /></a>
-      {[[makes ? '#/creator' : '#/player', 'Dashboard', path === '/player' ? '/player' : '/creator'], ['#/publish', 'Publish', '/publish']].map(([href, label, at]) => (
-        <a key={href} href={href} aria-current={path === at ? 'page' : undefined} className="rounded-full px-2 py-2 text-sm font-semibold hover:bg-amber aria-[current]:bg-ink aria-[current]:text-white sm:px-4 sm:text-base">{label}{at === '/publish' && <span className="max-sm:sr-only"> a game</span>}</a>
+      {[['#/games', 'Games', '/games'], [makes ? '#/creator' : '#/player', 'Dashboard', path === '/player' ? '/player' : '/creator'], ['#/publish', 'Publish', '/publish']].map(([href, label, at]) => (
+        <a key={href} href={href} aria-current={path === at ? 'page' : undefined} className="whitespace-nowrap rounded-full px-1.5 py-2 text-sm max-[22rem]:px-1 font-semibold hover:bg-amber aria-[current]:bg-ink aria-[current]:text-white md:px-4 md:text-base">{label}{at === '/publish' && <span className="max-lg:sr-only"> a game</span>}</a>
       ))}
       <WalletButton here={path === '/wallet'} />
     </nav>
@@ -59,12 +61,12 @@ function WalletButton({ here }: { here: boolean }) {
     const timer = setInterval(() => { if (!document.hidden) void read(); }, 20_000);
     return () => { live = false; clearInterval(timer); };
   }, [wallet]);
-  const look = 'ml-1 flex h-11 items-center gap-2 rounded-full border-2 border-ink bg-violet-deep font-heading text-sm font-bold text-white transition-colors hover:bg-ink sm:text-base';
-  if (!wallet) return <button type="button" onClick={() => chooseWallet(true)} className={`${look} px-3 sm:px-5`}><WalletIcon size={18} aria-hidden /><span>Connect<span className="max-sm:sr-only"> wallet</span></span></button>;
+  const look = 'ml-1 flex h-11 items-center gap-2 rounded-full border-2 border-ink bg-violet-deep font-heading text-sm font-bold text-white transition-colors hover:bg-ink md:text-base';
+  if (!wallet) return <button type="button" onClick={() => chooseWallet(true)} className={`${look} px-3 lg:px-5`}><WalletIcon size={18} aria-hidden /><span className="max-[34rem]:sr-only">Connect<span className="max-lg:sr-only"> wallet</span></span></button>;
   return (
-    <a href="#/wallet" aria-current={here ? 'page' : undefined} className={`${look} pl-1 pr-1 sm:pl-4`}>
-      <WalletIcon size={18} aria-hidden className="max-sm:hidden" /><span className="max-sm:sr-only">{short(wallet.address)}</span>
-      <span className="grid h-8 min-w-16 place-items-center whitespace-nowrap rounded-full bg-white px-3 text-sm tabular-nums text-ink">{balance === null ? '…' : `${Math.floor(Number(balance)).toLocaleString('en-US')} XLM`}</span>
+    <a href="#/wallet" aria-current={here ? 'page' : undefined} className={`${look} px-3 min-[34rem]:px-1 lg:pl-4!`}>
+      <WalletIcon size={18} aria-hidden className="min-[34rem]:max-lg:hidden" /><span className="max-lg:sr-only">{short(wallet.address)}</span>
+      <span className="grid h-8 min-w-16 max-[34rem]:hidden place-items-center whitespace-nowrap rounded-full bg-white px-3 text-sm tabular-nums text-ink">{balance === null ? '…' : `${Math.floor(Number(balance)).toLocaleString('en-US')} XLM`}</span>
     </a>
   );
 }
@@ -94,7 +96,7 @@ export function App() {
       <Header path={path} />
       {choosingWallet && <WalletDialog />}
       <main className="mx-auto min-h-[70vh] w-[min(92vw,70rem)]">
-        {maker ? <Maker key={maker[1]} address={maker[1]} /> : remix ? <Remix key={remix[1]} id={Number(remix[1])} /> : path === '/numbers' ? <Numbers /> : path === '/creator' ? <Creator /> : path === '/player' ? <Player /> : path === '/find' ? <Find link={query.get('link') ?? ''} /> : path === '/wallet' ? <Wallet /> : edit ? <Edit key={edit[1]} id={Number(edit[1])} /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : <Home />}
+        {maker ? <Maker key={maker[1]} address={maker[1]} /> : remix ? <Remix key={remix[1]} id={Number(remix[1])} /> : path === '/games' ? <Games /> : path === '/numbers' ? <Numbers /> : path === '/creator' ? <Creator /> : path === '/player' ? <Player /> : path === '/find' ? <Find link={query.get('link') ?? ''} /> : path === '/wallet' ? <Wallet /> : edit ? <Edit key={edit[1]} id={Number(edit[1])} /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : path === '/' || !path.startsWith('/') ? <Home /> : <NotFound />}
       </main>
       <Footer />
     </>
