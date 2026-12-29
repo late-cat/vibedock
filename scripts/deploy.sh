@@ -8,6 +8,7 @@ ADMIN=${ADMIN:-playsplit-admin}
 CODE=${CODE:-tUSD}            # a new code is needed for each deployment by the same ADMIN
 PRICE=${PRICE:-50000000}     # 5 test dollars (7 decimals)
 FEE_BPS=${FEE_BPS:-500}      # 5%
+XLM_PER_DOLLAR=${XLM_PER_DOLLAR:-4}
 NET=(--network testnet)
 S() { stellar --quiet "$@"; }
 
@@ -17,12 +18,13 @@ asset="$CODE:$admin"
 token=$(S contract asset deploy --asset "$asset" --source "$ADMIN" "${NET[@]}" 2>/dev/null || S contract id asset --asset "$asset" "${NET[@]}")
 wasm=target/wasm32v1-none/release
 app=$(S contract deploy --wasm $wasm/playsplit.wasm --source "$ADMIN" "${NET[@]}" -- --admin "$admin" --token "$token" --price "$PRICE" --fee_bps "$FEE_BPS")
-starter=$(S contract deploy --wasm $wasm/starter.wasm --source "$ADMIN" "${NET[@]}" -- --app "$app" --token "$token" --amount "$PRICE")
+xlm=$(S contract id asset --asset native "${NET[@]}")
+till=$(S contract deploy --wasm $wasm/till.wasm --source "$ADMIN" "${NET[@]}" -- --terms "{\"app\":\"$app\",\"dollar\":\"$token\",\"xlm\":\"$xlm\",\"price\":\"$PRICE\",\"xlm_per_dollar\":\"$XLM_PER_DOLLAR\"}")
 current=$(S contract invoke --id "$token" --source "$ADMIN" "${NET[@]}" --send=no -- admin | tr -d '"')
 if [ "$current" = "$admin" ]; then
-  S contract invoke --id "$token" --source "$ADMIN" "${NET[@]}" --send=yes -- set_admin --new_admin "$starter" >/dev/null
+  S contract invoke --id "$token" --source "$ADMIN" "${NET[@]}" --send=yes -- set_admin --new_admin "$till" >/dev/null
 else
-  echo "warning: the test dollar already belongs to $current, so this starter cannot mint. Use a new CODE." >&2
+  echo "warning: the test dollar already belongs to $current, so this till cannot issue it. Use a new CODE." >&2
 fi
 mkdir -p site/src
-printf '{\n  "network": "testnet",\n  "app": "%s",\n  "starter": "%s",\n  "token": "%s",\n  "asset": "%s",\n  "admin": "%s"\n}\n' "$app" "$starter" "$token" "$asset" "$admin" | tee site/src/deployment.json
+printf '{\n  "network": "testnet",\n  "app": "%s",\n  "till": "%s",\n  "token": "%s",\n  "asset": "%s",\n  "admin": "%s",\n  "passXlm": %s\n}\n' "$app" "$till" "$token" "$asset" "$admin" "$((PRICE * XLM_PER_DOLLAR / 10000000))" | tee site/src/deployment.json
