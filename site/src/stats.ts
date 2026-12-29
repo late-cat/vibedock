@@ -1,4 +1,5 @@
 import type { Game, Payout } from './chain';
+import type { Share } from './split';
 
 export const shareOf = (game: Game, address: string) => game.splits.filter(s => s.to === address).reduce((n, s) => n + s.bps, 0);
 
@@ -35,6 +36,18 @@ export function makerStats(payouts: Payout[], games: Game[], address: string, no
     if (!p.from && share.has(p.game)) { players.add(p.player); seconds += p.seconds; }
   }
   return { total, days, players: players.size, seconds };
+}
+
+/** The passes one player has settled, newest first, each with what its games got. */
+export function playerPasses(payouts: Payout[], player: string) {
+  const passes = new Map<string, { tx: string; at: string; shares: Share[] }>();
+  for (const p of payouts) {
+    if (p.from || !player || p.player !== player) continue;
+    const pass = passes.get(p.tx) ?? { tx: p.tx, at: p.at, shares: [] };
+    pass.shares.push({ game: p.game, seconds: p.seconds, amount: p.amount });
+    passes.set(p.tx, pass);
+  }
+  return [...passes.values()].map(p => ({ ...p, shares: p.shares.sort((a, b) => b.seconds - a.seconds) }));
 }
 
 export function totals(payouts: Payout[]) {

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { listingFrom } from '../src/github';
 import { ancestors, canRemix, payLine } from '../src/lineage';
 import { shelve, type Kind, type Sort } from '../src/shelf';
-import { gameStats, makerStats, payoutsCsv, totals } from '../src/stats';
+import { gameStats, makerStats, payoutsCsv, playerPasses, totals } from '../src/stats';
 import { splitPass } from '../src/split';
 import { Keypair } from '@stellar/stellar-sdk';
 import { provesAddress, walletError, WalletError } from '../src/wallets';
@@ -149,4 +149,11 @@ test('a maker sees their own part of all their games, day by day', () => {
   assert.equal(s.total, 500n + 1_000n - 200n + 100n);
   assert.deepEqual(s.days.slice(-2).map(d => d.amount), [900n, 500n]);
   assert.deepEqual([s.players, s.seconds, s.days.length], [2, 20, 7]);
+});
+
+test('a player sees each pass they settled once, with every game on it', () => {
+  const row = (tx: string, game: number, seconds: number, more: Partial<Payout> = {}): Payout => ({ game, player: 'P', seconds, amount: BigInt(seconds), tx, at: '2026-12-29T00:00:00Z', ...more });
+  const passes = playerPasses([row('new', 5, 10), row('new', 4, 0, { from: 5, player: '' }), row('new', 1, 30), row('other', 1, 9, { player: 'Q' }), row('old', 2, 5)], 'P');
+  assert.deepEqual(passes.map(p => [p.tx, p.shares.map(s => s.game)]), [['new', [1, 5]], ['old', [2]]]);
+  assert.deepEqual(playerPasses([row('x', 1, 1, { player: '' })], ''), []);
 });

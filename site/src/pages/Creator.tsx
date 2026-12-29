@@ -4,6 +4,7 @@ import { accountUrl, readEarned, readPayouts, txUrl, type Game, type Payout } fr
 import { asXlm, dollars, duration, short } from '../format';
 import { gameStats, makerStats, payoutsCsv, shareOf } from '../stats';
 import { CopyButton } from '../parts/CopyButton';
+import { DashboardTop } from '../parts/DashboardTop';
 import { Cover } from '../parts/GameCard';
 import { PayoutList } from '../parts/PayoutList';
 import { Button, Card, Chip, LinkButton, Note, Out } from '../parts/ui';
@@ -65,7 +66,7 @@ export function Creator() {
   const tiles: [string, string][] = [['your part, last 7 days', dollars(week.total)], ['players', String(week.players)], ['played', duration(week.seconds)], ['games published', String(live)]];
   return (
     <div className="pt-14">
-      <div className="flex flex-wrap items-center gap-4"><h1 className="mr-auto text-5xl">Dashboard</h1>{mine.some(g => g.owner === me) && <CopyButton text={`${location.origin}/#/maker/${me}`} className={action}>Copy link to your page</CopyButton>}<LinkButton href="#/publish">Publish a game</LinkButton></div>
+      <DashboardTop side="Publishing">{mine.some(g => g.owner === me) && <CopyButton text={`${location.origin}/#/maker/${me}`} className={action}>Copy link to your page</CopyButton>}<LinkButton href="#/publish">Publish a game</LinkButton></DashboardTop>
       <div className="mt-8 grid gap-7 lg:grid-cols-[1fr_1.7fr]">
         <Card pop="var(--color-mint)" className="p-7">
           <p className="text-quiet">Ready to withdraw</p>
@@ -85,7 +86,7 @@ export function Creator() {
       <div className="mt-14 flex flex-wrap items-center gap-3"><h2 className="mr-auto text-3xl max-sm:w-full">Your games</h2>
         {mine.length > 1 && ([['all', `All ${mine.length}`], ['published', `Published ${live}`], ['unpublished', `Unpublished ${mine.length - live}`]] as [Show, string][]).map(([k, label]) => <Chip key={k} on={show === k} onClick={() => setShow(k)}>{label}</Chip>)}
       </div>
-      {!mine.length && <div className="mt-5 rounded-3xl border-2 border-dashed border-ink/40 p-7"><p className="text-quiet">{games ? 'Games you publish, or have a share in, show up here with what they earned.' : 'Reading the list from Stellar…'}</p></div>}
+      {!mine.length && <div className="mt-5 rounded-3xl border-2 border-dashed border-ink/40 p-7">{games ? <><p className="font-heading text-xl font-bold">You have not published a game yet</p><p className="mt-1 text-quiet">The games on the home page belong to the people who published them. Publish one {wallet ? 'with this wallet' : 'here'} and it shows up with its players, playtime and earnings.</p></> : <p className="text-quiet">Reading the list from Stellar…</p>}</div>}
       <ul className="mt-5 grid gap-4">
         {listed.map(({ game: g, stats }) => (
           <li key={g.id} className="rounded-3xl border-2 border-ink bg-white p-4 sm:p-5">

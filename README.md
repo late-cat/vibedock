@@ -93,13 +93,20 @@ small teams in that gap, including people whose coding agent wrote the game. Cop
 
 <img src="docs/media/publish.jpg" width="100%" alt="The publishing page, filled in, with a preview and a test run" />
 
+### One dashboard, two sides
+
+**Playing** shows a player their open pass, how it would split right now, and every pass they settled with its proof.
+**Publishing** shows a maker their games and what each one earned.
+
+<img src="docs/media/playing.jpg" width="100%" alt="The Playing side of the dashboard: passes settled, time played, and what each game got from every pass" />
+
 ### One maker, many games
 
 <img src="docs/media/dashboard.jpg" width="100%" alt="The dashboard: money ready to withdraw, seven days of earnings, players, playtime, and every game with its own figures and buttons" />
 
 | | |
 | --- | --- |
-| **Dashboard** | Money ready to withdraw, your part by day, players and time over all your games. It refreshes itself |
+| **Publishing side** | Money ready to withdraw, your part by day, players and time over all your games. It refreshes itself |
 | **Each game's breakdown** | What players paid, royalties in and out, and what every teammate gets |
 | **Publish and unpublish** | One click each way. Time already played is still paid |
 | **Your own page** | One link that lists everything you have published |
@@ -127,7 +134,7 @@ Freighter), xBull and Albedo work, set to Test Net.
 | Check | Command |
 | --- | --- |
 | Contracts, 17 tests (needs Rust) | `cargo test` |
-| Site, 16 tests | `cd site && npm test` |
+| Site, 17 tests | `cd site && npm test` |
 | On testnet: real passes, a remix, a wallet, and one maker with six games who cashes out. About two minutes | `cd site && npm run test:chain` |
 
 ## How it is built

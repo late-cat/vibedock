@@ -3,6 +3,7 @@ import { Creator } from './pages/Creator';
 import { Maker } from './pages/Maker';
 import { Home } from './pages/Home';
 import { Play } from './pages/Play';
+import { Player } from './pages/Player';
 import { Edit, Publish } from './pages/Publish';
 import { Numbers } from './pages/Numbers';
 import { Remix } from './pages/Remix';
@@ -10,6 +11,7 @@ import { Wallet as WalletIcon } from 'lucide-react';
 import { Wallet } from './pages/Wallet';
 import { contractUrl, deployment, readHoldings } from './chain';
 import { short } from './format';
+import { shareOf } from './stats';
 import { usePlayer } from './player';
 import { Logo } from './parts/Logo';
 import { WalletDialog } from './parts/WalletDialog';
@@ -28,17 +30,22 @@ function useRoute() {
   return { path, query: new URLSearchParams(query) };
 }
 
-const Header = ({ path }: { path: string }) => (
+function Header({ path }: { path: string }) {
+  const { games, owner } = usePlayer();
+  // makers land on what they earn, everybody else on what they played
+  const makes = !!owner && !!games?.some(g => g.owner === owner.address || shareOf(g, owner.address) > 0);
+  return (
   <header className="sticky top-3 z-20 mx-auto mt-3 w-[min(94vw,72rem)]">
     <nav className="pop flex h-16 items-center gap-1 rounded-full border-2 border-ink bg-white pl-4 pr-3 sm:gap-2" aria-label="Main">
       <a href="#/" className="mr-auto flex items-center gap-2 font-heading text-xl font-extrabold"><Logo /></a>
-      {[['#/creator', 'Dashboard', '/creator'], ['#/publish', 'Publish', '/publish']].map(([href, label, at]) => (
+      {[[makes ? '#/creator' : '#/player', 'Dashboard', path === '/player' ? '/player' : '/creator'], ['#/publish', 'Publish', '/publish']].map(([href, label, at]) => (
         <a key={href} href={href} aria-current={path === at ? 'page' : undefined} className="rounded-full px-2 py-2 text-sm font-semibold hover:bg-amber aria-[current]:bg-ink aria-[current]:text-white sm:px-4 sm:text-base">{label}{at === '/publish' && <span className="max-sm:sr-only"> a game</span>}</a>
       ))}
       <WalletButton here={path === '/wallet'} />
     </nav>
   </header>
-);
+  );
+}
 
 function WalletButton({ here }: { here: boolean }) {
   const { wallet, chooseWallet } = usePlayer();
@@ -86,7 +93,7 @@ export function App() {
       <Header path={path} />
       {choosingWallet && <WalletDialog />}
       <main className="mx-auto min-h-[70vh] w-[min(92vw,70rem)]">
-        {maker ? <Maker key={maker[1]} address={maker[1]} /> : remix ? <Remix key={remix[1]} id={Number(remix[1])} /> : path === '/numbers' ? <Numbers /> : path === '/creator' ? <Creator /> : path === '/wallet' ? <Wallet /> : edit ? <Edit key={edit[1]} id={Number(edit[1])} /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : <Home />}
+        {maker ? <Maker key={maker[1]} address={maker[1]} /> : remix ? <Remix key={remix[1]} id={Number(remix[1])} /> : path === '/numbers' ? <Numbers /> : path === '/creator' ? <Creator /> : path === '/player' ? <Player /> : path === '/wallet' ? <Wallet /> : edit ? <Edit key={edit[1]} id={Number(edit[1])} /> : path === '/publish' ? <Publish key={query.toString()} query={query} /> : <Home />}
       </main>
       <Footer />
     </>
